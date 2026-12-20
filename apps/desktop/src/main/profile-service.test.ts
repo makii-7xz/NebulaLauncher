@@ -31,6 +31,16 @@ describe('ProfileService',()=>{
     const reopened=new (await initSqlJs()).Database(new Uint8Array(snapshot())); const afterRestart=new ProfileService(reopened,()=>{},path.join(os.tmpdir(),'nebula-reopened-media')).load();
     expect(afterRestart.userId).toBe(p.userId); expect(afterRestart.widgets[0].backgroundColor).toBe('#143A5C'); expect(afterRestart.privacy.showPlaytime).toBe(false); reopened.close(); rmSync(path.join(os.tmpdir(),'nebula-reopened-media'),{recursive:true,force:true});
   });
+  it('persiste fundo GIF e opacidade da arte, e preenche opções ausentes de perfis antigos',async()=>{
+    const {service,dir,snapshot}=await setup();
+    const source=path.join(dir,'profile-background.gif');writeFileSync(source,Buffer.from(twoFrameGif()));
+    const asset=service.storeMedia('profile-background',source,1024);const profile=service.load();
+    const artwork={...profile.widgets[0],mediaOpacity:61,mediaKeyColor:'#F2F0FF',mediaKeyTolerance:37};
+    const saved=service.save({...profile,appearance:{...profile.appearance,backgroundImagePath:asset!.path,backgroundImageUrl:asset!.url,backgroundImageOpacity:42},widgets:[artwork]});
+    expect(saved.appearance.backgroundImageUrl).toBe(asset!.url);expect(saved.appearance.backgroundImageOpacity).toBe(42);expect(saved.widgets[0]).toMatchObject({mediaOpacity:61,mediaKeyColor:'#F2F0FF',mediaKeyTolerance:37});
+    const reopened=new (await initSqlJs()).Database(new Uint8Array(snapshot()));const afterRestart=new ProfileService(reopened,()=>{},path.join(dir,'media')).load();
+    expect(afterRestart.appearance.backgroundImageUrl).toBe(asset!.url);expect(afterRestart.widgets[0]).toMatchObject({mediaOpacity:61,mediaKeyColor:'#F2F0FF',mediaKeyTolerance:37});reopened.close();
+  });
   it('valida usernames antes de salvar a identidade',async()=>{const {service}=await setup(); const p=service.load(); expect(()=>service.save({...p,username:'bad name'})).toThrow('Username');});
   it('reconhece assinaturas reais de PNG e GIF e rejeita extensão com conteúdo diferente',async()=>{
     const gif=twoFrameGif(); expect(detectImageFormat(png())).toBe('png'); expect(detectImageFormat(gif)).toBe('gif');

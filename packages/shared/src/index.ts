@@ -1,11 +1,11 @@
 export type Game = { icon?:string; hero?:string; source?:string; installed?:boolean; id: number; title: string; executablePath: string; arguments: string; category: string; favorite: boolean; cover: string | null; description: string; playtimeSeconds: number; lastPlayedAt: string | null; createdAt: string };
 export type PlayerStatus = 'online' | 'away' | 'busy' | 'invisible';
 export type WidgetType = 'about' | 'favorites' | 'stats' | 'total-time' | 'achievements' | 'level' | 'status' | 'recent' | 'current' | 'links' | 'custom' | 'media';
-export type ProfileWidget = { mediaPath?:string; mediaUrl?:string; id: string; type: WidgetType; title: string; enabled: boolean; order: number; size: 'small' | 'medium' | 'large'; background: 'transparent' | 'solid' | 'gradient'; backgroundColor: string; opacity: number; borderColor: string; borderRadius: number; effect: 'none' | 'glow'; content: string };
+export type ProfileWidget = { mediaPath?:string; mediaUrl?:string; mediaAnimated?:boolean; mediaOpacity:number; mediaKeyColor:string; mediaKeyTolerance:number; id: string; type: WidgetType; title: string; enabled: boolean; order: number; size: 'small' | 'medium' | 'large'; background: 'transparent' | 'solid' | 'gradient'; backgroundColor: string; opacity: number; borderColor: string; borderRadius: number; effect: 'none' | 'glow'; content: string };
 export type ProfileDocument = {
   userId: string; username: string; displayName: string; biography: string; avatarPath: string | null; bannerPath: string | null; avatarUrl: string | null; bannerUrl: string | null;
   avatarPosition: number; bannerPosition: number; createdAt: string; status: PlayerStatus;
-  appearance: { primary: string; secondary: string; accent: string; background: 'solid' | 'linear' | 'radial'; angle: number; intensity: number; opacity: number; avatarBorder: string; avatarRadius: number; avatarGlow: boolean };
+  appearance: { primary: string; secondary: string; accent: string; background: 'solid' | 'linear' | 'radial'; angle: number; intensity: number; opacity: number; avatarBorder: string; avatarRadius: number; avatarGlow: boolean; backgroundImagePath:string|null; backgroundImageUrl:string|null; backgroundImageOpacity:number };
   widgets: ProfileWidget[];
   privacy: { isPublic: boolean; showLibrary: boolean; showPlaytime: boolean; showAchievements: boolean; showStatus: boolean };
   nowPlaying: string | null;
@@ -32,7 +32,7 @@ export type CommunityMember = { id:string;username:string;displayName:string;joi
 export type CommunityMessage = { id:string;serverId:string;channelId:string;threadId:string|null;senderId:string;username:string;displayName:string;body:string;replyTo:string|null;attachment:{key:string;name:string;mime:string;size:number}|null;editedAt:string|null;deleted:number;pinned:number;createdAt:string };
 export interface NebulaApi {
   games: { cover(id:number):Promise<Game[]>; scan():Promise<Game[]>; list(): Promise<Game[]>; session():Promise<{title:string|null;since:number}>; add(): Promise<Game | null>; update(id: number, patch: Partial<Pick<Game, 'title' | 'arguments' | 'category' | 'favorite' | 'description'>>): Promise<Game[]>; remove(id: number): Promise<Game[]>; launch(id: number): Promise<LaunchResult> };
-  profile: { get(): Promise<ProfileDocument>; save(value: ProfileDocument): Promise<ProfileDocument>; upload(kind: 'avatar' | 'banner' | 'widget'): Promise<ProfileAssetResult>; removeMedia(kind: 'avatar' | 'banner'): Promise<ProfileDocument> };
+  profile: { get(): Promise<ProfileDocument>; save(value: ProfileDocument): Promise<ProfileDocument>; upload(kind: 'avatar' | 'banner' | 'widget' | 'profile-background'): Promise<ProfileAssetResult>; saveProcessedWidget(dataUrl:string):Promise<ProfileAssetResult>; removeMedia(kind: 'avatar' | 'banner'): Promise<ProfileDocument> };
   settings: { get(): Promise<Settings>; save(value: Settings): Promise<Settings> };
   monitor:{snapshot():Promise<MonitorSnapshot>};
   runtime:{get():Promise<RuntimePrefs>;save(value:RuntimePrefs):Promise<RuntimePrefs>};

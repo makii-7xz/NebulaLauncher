@@ -24,8 +24,8 @@ export function defaultProfile(username = 'Jogador Nebula', biography = 'Explora
   return {
     userId, username, displayName, biography: biography.slice(0, 500), avatarPath: null, bannerPath: null, avatarUrl: null, bannerUrl: null,
     avatarPosition: 50, bannerPosition: 50, createdAt: new Date().toISOString(), status: validStatus(oldStatus.toLowerCase()) ? oldStatus.toLowerCase() as PlayerStatus : 'online',
-    appearance: { primary: '#8B5CF6', secondary: '#21152F', accent: '#C4A0FF', background: 'linear', angle: 115, intensity: 72, opacity: 88, avatarBorder: '#C4A0FF', avatarRadius: 23, avatarGlow: false },
-    widgets: widgetCatalog.map((w, order) => ({ id: `${w.type}-${order + 1}`, ...w, enabled: ['about','favorites','stats','total-time','status','recent','current'].includes(w.type) || w.type === 'custom', order, background: 'solid', backgroundColor: '#171320', opacity: 94, borderColor: '#3A2A4B', borderRadius: 10, effect: 'none' })),
+    appearance: { primary: '#8B5CF6', secondary: '#21152F', accent: '#C4A0FF', background: 'linear', angle: 115, intensity: 72, opacity: 88, avatarBorder: '#C4A0FF', avatarRadius: 23, avatarGlow: false, backgroundImagePath:null,backgroundImageUrl:null,backgroundImageOpacity:30 },
+    widgets: widgetCatalog.map((w, order) => ({ id: `${w.type}-${order + 1}`, ...w, enabled: ['about','favorites','stats','total-time','status','recent','current'].includes(w.type) || w.type === 'custom', order, background: 'solid', backgroundColor: '#171320', opacity: 94, borderColor: '#3A2A4B', borderRadius: 10, effect: 'none',mediaOpacity:100,mediaKeyColor:'#FFFFFF',mediaKeyTolerance:22 })),
     privacy: { isPublic: true, showLibrary: true, showPlaytime: true, showAchievements: true, showStatus: true }, nowPlaying: null,
   };
 }
@@ -81,14 +81,19 @@ export class ProfileService {
     const privacy = this.getRow('SELECT config_json FROM profile_privacy WHERE user_id=?', String(i.user_id));
     const widgetRows = this.getRows('SELECT * FROM profile_widgets WHERE user_id=? ORDER BY sort_order', String(i.user_id));
     const appearance = this.parseJson(a?.config_json, defaultProfile().appearance);
+    const backgroundImagePath=this.safeStoredPath(appearance.backgroundImagePath);
     const privacyConfig = this.parseJson(privacy?.config_json, defaultProfile().privacy);
-    const widgets = widgetRows.map(row => ({ ...this.parseJson(row.config_json, {} as ProfileWidget), id: String(row.id), type: String(row.widget_type) as WidgetType, enabled: Boolean(row.enabled), order: Number(row.sort_order) }));
+    const widgets = widgetRows.map(row => {
+      const saved=this.parseJson(row.config_json, {} as ProfileWidget);
+      return { ...saved, id: String(row.id), type: String(row.widget_type) as WidgetType, enabled: Boolean(row.enabled), order: Number(row.sort_order), mediaOpacity:bounded(saved.mediaOpacity,100,0,100),mediaKeyColor:color(saved.mediaKeyColor,'#FFFFFF'),mediaKeyTolerance:bounded(saved.mediaKeyTolerance,22,0,100) };
+    });
     for(const w of widgets){
       const file=this.safeStoredPath(w.mediaPath);
       w.mediaUrl=file?mediaUrl(file):undefined;
+      w.mediaAnimated=Boolean(file&&path.extname(file).toLowerCase()==='.gif');
     }
     const avatarPath = this.safeStoredPath(d?.avatar_path); const bannerPath = this.safeStoredPath(d?.banner_path);
-    return { userId: String(i.user_id), username: String(i.username), displayName: String(i.display_name), createdAt: String(i.created_at), status: validStatus(i.status) ? i.status : 'online', biography: String(d?.biography ?? ''), avatarPath, bannerPath, avatarUrl: avatarPath ? mediaUrl(avatarPath) : null, bannerUrl: bannerPath ? mediaUrl(bannerPath) : null, avatarPosition: Number(d?.avatar_position ?? 50), bannerPosition: Number(d?.banner_position ?? 50), appearance: { ...defaultProfile().appearance, ...appearance }, widgets, privacy: { ...defaultProfile().privacy, ...privacyConfig }, nowPlaying };
+    return { userId: String(i.user_id), username: String(i.username), displayName: String(i.display_name), createdAt: String(i.created_at), status: validStatus(i.status) ? i.status : 'online', biography: String(d?.biography ?? ''), avatarPath, bannerPath, avatarUrl: avatarPath ? mediaUrl(avatarPath) : null, bannerUrl: bannerPath ? mediaUrl(bannerPath) : null, avatarPosition: Number(d?.avatar_position ?? 50), bannerPosition: Number(d?.banner_position ?? 50), appearance: { ...defaultProfile().appearance, ...appearance,backgroundImagePath,backgroundImageUrl:backgroundImagePath?mediaUrl(backgroundImagePath):null,backgroundImageOpacity:bounded(appearance.backgroundImageOpacity,30,0,100) }, widgets, privacy: { ...defaultProfile().privacy, ...privacyConfig }, nowPlaying };
   }
   save(value: ProfileDocument, initializing = false): ProfileDocument {
     this.validate(value);
@@ -104,33 +109,43 @@ export class ProfileService {
     this.persist();
     return initializing ? value : this.load(value.nowPlaying);
   }
-  storeMedia(kind: 'avatar' | 'banner' | 'widget', source: string, maxBytes: number): ProfileAssetResult {
+  storeMedia(kind: 'avatar' | 'banner' | 'widget' | 'profile-background', source: string, maxBytes: number): ProfileAssetResult {
     const bytes = readFileSync(source);
     if (bytes.byteLength > maxBytes) throw new Error(`A imagem excede o limite de ${Math.floor(maxBytes / 1024 / 1024)} MB.`);
     const format = detectImageFormat(bytes);
     if (!format || path.extname(source).toLowerCase() !== `.${format}` && !(format === 'jpg' && path.extname(source).toLowerCase() === '.jpeg')) throw new Error('O arquivo não corresponde a PNG, JPG, WEBP ou GIF válido.');
     const { width, height } = imageDimensions(bytes, format);
     if (!isCompleteImage(bytes,format) || width < 1 || height < 1 || width > 8192 || height > 8192) throw new Error('A imagem está incompleta ou tem dimensões inválidas (máximo 8192 × 8192).');
-    const name = `${kind}-${randomUUID()}.${format}`; const dest = path.join(this.mediaDirectory, name);
-    writeFileSync(dest, bytes, { flag: 'wx' });
-    return { path: dest, url: mediaUrl(dest), width, height, animated: format === 'gif' };
+    return this.writeMedia(kind,bytes,format,width,height);
   }
-  isOwnedMedia(filePath: string) { return path.dirname(path.resolve(filePath)) === path.resolve(this.mediaDirectory) && /^\w+-[\da-f-]+\.(png|jpg|webp|gif)$/i.test(path.basename(filePath)); }
+  storeProcessedWidget(dataUrl:unknown):ProfileAssetResult {
+    if(typeof dataUrl!=='string'||dataUrl.length>22*1024*1024)throw new Error('Imagem processada inválida ou muito grande.');
+    const match=dataUrl.match(/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/);if(!match)throw new Error('A arte processada precisa ser PNG.');
+    const bytes=Buffer.from(match[1],'base64');if(bytes.length>15*1024*1024||bytes.toString('base64')!==match[1])throw new Error('Imagem processada inválida ou acima de 15 MB.');
+    const format=detectImageFormat(bytes),{width,height}=imageDimensions(bytes,'png');if(format!=='png'||!isCompleteImage(bytes,'png')||width<1||height<1||width>8192||height>8192)throw new Error('PNG processado inválido ou com dimensões acima de 8192 × 8192.');
+    return this.writeMedia('widget',bytes,'png',width,height);
+  }
+  private writeMedia(kind:'avatar'|'banner'|'widget'|'profile-background',bytes:Uint8Array,format:'png'|'jpg'|'webp'|'gif',width:number,height:number):ProfileAssetResult {
+    const dest=path.join(this.mediaDirectory,`${kind}-${randomUUID()}.${format}`);writeFileSync(dest,bytes,{flag:'wx'});return {path:dest,url:mediaUrl(dest),width,height,animated:format==='gif'};
+  }
+  isOwnedMedia(filePath: string) { return path.dirname(path.resolve(filePath)) === path.resolve(this.mediaDirectory) && /^(avatar|banner|widget|profile-background)-[\da-f-]+\.(png|jpg|webp|gif)$/i.test(path.basename(filePath)); }
   private validate(p: ProfileDocument) {
     if (!p || typeof p !== 'object' || !/^nebula_[\da-f-]{36}$/i.test(p.userId)) throw new Error('ID local inválido.');
     if (typeof p.username !== 'string' || !/^[\p{L}\p{N}_.-]{3,24}$/u.test(p.username.trim())) throw new Error('Username: use 3 a 24 letras, números, ponto, hífen ou sublinhado.');
     if (typeof p.displayName !== 'string' || p.displayName.trim().length < 1 || p.displayName.length > 32 || typeof p.biography !== 'string' || p.biography.length > 500 || !validStatus(p.status)) throw new Error('Revise nome, biografia e status.');
     if (p.avatarPath && !this.isOwnedMedia(p.avatarPath) || p.bannerPath && !this.isOwnedMedia(p.bannerPath)) throw new Error('O caminho de mídia não pertence ao perfil Nebula.');
-    if (!p.appearance || !['solid','linear','radial'].includes(p.appearance.background) || ![p.appearance.primary,p.appearance.secondary,p.appearance.accent].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)) || !Array.isArray(p.widgets) || p.widgets.length > 30 || p.widgets.some(w => !w || typeof w.id!=='string' || w.id.length>80 || w.type!=="media" && !widgetCatalog.some(x => x.type === w.type) || typeof w.title!=='string' || w.title.length>40 || typeof w.content!=='string' || w.content.length>500 || !['small','medium','large'].includes(w.size) || !['transparent','solid','gradient'].includes(w.background) || !['none','glow'].includes(w.effect) || !/^#[0-9a-f]{6}$/i.test(w.backgroundColor) || !/^#[0-9a-f]{6}$/i.test(w.borderColor) || typeof w.enabled!=='boolean' || !Number.isInteger(w.order))) throw new Error('Personalização de perfil inválida.');
+    if (!p.appearance || !['solid','linear','radial'].includes(p.appearance.background) || ![p.appearance.primary,p.appearance.secondary,p.appearance.accent].every(v=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)) || !Array.isArray(p.widgets) || p.widgets.length > 30 || p.widgets.some(w => !w || typeof w.id!=='string' || w.id.length>80 || w.type!=="media" && !widgetCatalog.some(x => x.type === w.type) || typeof w.title!=='string' || w.title.length>40 || typeof w.content!=='string' || w.content.length>500 || !['small','medium','large'].includes(w.size) || !['transparent','solid','gradient'].includes(w.background) || !['none','glow'].includes(w.effect) || !/^#[0-9a-f]{6}$/i.test(w.backgroundColor) || !/^#[0-9a-f]{6}$/i.test(w.borderColor) || !/^#[0-9a-f]{6}$/i.test(w.mediaKeyColor) || typeof w.enabled!=='boolean' || !Number.isInteger(w.order))) throw new Error('Personalização de perfil inválida.');
+    if(p.appearance.backgroundImagePath!==null&&p.appearance.backgroundImagePath!==undefined&&!this.isOwnedMedia(p.appearance.backgroundImagePath))throw new Error('O fundo de perfil não pertence ao armazenamento Nebula.');
+    p.appearance.backgroundImageUrl=null;
     if (!p.privacy || ![p.privacy.isPublic,p.privacy.showLibrary,p.privacy.showPlaytime,p.privacy.showAchievements,p.privacy.showStatus].every(v => typeof v === 'boolean')) throw new Error('Preferências de privacidade inválidas.');
     p.avatarPosition = bounded(p.avatarPosition,50,0,100); p.bannerPosition = bounded(p.bannerPosition,50,0,100);
     p.appearance.angle = bounded(p.appearance.angle,115,0,360); p.appearance.intensity = bounded(p.appearance.intensity,72,0,100); p.appearance.opacity = bounded(p.appearance.opacity,88,20,100);
-    p.appearance.avatarBorder = color(p.appearance.avatarBorder,'#C4A0FF'); p.appearance.avatarRadius = bounded(p.appearance.avatarRadius,23,0,45); p.appearance.avatarGlow = Boolean(p.appearance.avatarGlow);
+    p.appearance.avatarBorder = color(p.appearance.avatarBorder,'#C4A0FF'); p.appearance.avatarRadius = bounded(p.appearance.avatarRadius,23,0,45); p.appearance.avatarGlow = Boolean(p.appearance.avatarGlow);p.appearance.backgroundImageOpacity=bounded(p.appearance.backgroundImageOpacity,30,0,100);
     if(new Set(p.widgets.map(w=>w.id)).size!==p.widgets.length)throw Error('Widgets duplicados.');
     for (const w of p.widgets) {
       if(w.mediaPath&&!this.safeStoredPath(w.mediaPath))throw Error('Imagem inválida.');
-      delete w.mediaUrl;
- w.opacity = bounded(w.opacity,94,20,100); w.borderRadius = bounded(w.borderRadius,10,0,28); }
+      delete w.mediaUrl;delete w.mediaAnimated;
+ w.opacity = bounded(w.opacity,94,20,100);w.mediaOpacity=bounded(w.mediaOpacity,100,0,100);w.mediaKeyTolerance=bounded(w.mediaKeyTolerance,22,0,100); w.borderRadius = bounded(w.borderRadius,10,0,28); }
   }
   private safeStoredPath(v: unknown): string | null { const p = typeof v === 'string' ? v : ''; return p && this.isOwnedMedia(p) ? p : null; }
   private parseJson<T>(v: unknown, fallback: T): T { try { return typeof v === 'string' ? JSON.parse(v) as T : fallback; } catch { return fallback; } }

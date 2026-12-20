@@ -53,3 +53,7 @@ O social usa `SocialService` no processo principal como fronteira de identidade.
 - O login de desenvolvimento expõe três usuários de teste e não é mecanismo de produção.
 - Denúncias são persistidas, mas ainda não existe console de moderação; voz, comunidades e Nebula Spaces seguem para as fases definidas no roadmap.
 - O repositório não contém um adaptador PostgreSQL em execução, Redis ou migrações de produção; a persistência social presente usa SQLite no serviço.
+
+### Diagnóstico do launcher instalado
+
+O cliente desktop usa `NLAUNCHER_API_URL` quando essa variável existe; sem ela, usa `http://127.0.0.1:4317`, endereço iniciado pelo script de desenvolvimento, não pelo instalador. Portanto a conta Discord local pode continuar visível enquanto amigos e mensagens ficam desconectados. O desktop agora traduz falhas de transporte em uma mensagem que identifica a API ausente e diferencia execução local de uma API hospedada. Para ativar o social no instalador é necessário publicar a API com banco persistente e definir um endereço HTTPS para builds de produção; não configure o launcher para aparentar conexão quando esse serviço não existe.

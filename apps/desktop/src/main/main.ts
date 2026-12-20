@@ -254,12 +254,13 @@ function registerIpc() {
   });
   ipcMain.handle('profile:get', () => profileService.load(currentGame));
   ipcMain.handle('profile:save', (_e, value: unknown) => profileService.save(value as import('../../../../packages/shared/src/index').ProfileDocument));
-  ipcMain.handle('profile:upload', async (_e, kind: unknown) => {
-    if (kind !== 'avatar' && kind !== 'banner' && kind !== 'widget') throw new Error('Tipo de imagem inválido.');
-    const result = await dialog.showOpenDialog(win, { title: kind === 'avatar' ? 'Escolher avatar' : kind==='widget'?'Imagem da vitrine':'Escolher banner', properties: ['openFile'], filters: [{ name: 'Imagens PNG, JPG, WEBP ou GIF', extensions: ['png','jpg','jpeg','webp','gif'] }] });
+  ipcMain.handle('profile:upload', async (event, kind: unknown) => {
+    if (event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||kind !== 'avatar' && kind !== 'banner' && kind !== 'widget' && kind!=='profile-background') throw new Error('Tipo de imagem inválido.');
+    const result = await dialog.showOpenDialog(win, { title: kind === 'avatar' ? 'Escolher avatar' : kind==='widget'?'Imagem da vitrine':kind==='profile-background'?'Fundo do perfil':'Escolher banner', properties: ['openFile'], filters: [{ name: 'Imagens PNG, JPG, WEBP ou GIF', extensions: ['png','jpg','jpeg','webp','gif'] }] });
     if (result.canceled || !result.filePaths[0]) return null;
     return profileService.storeMedia(kind, result.filePaths[0], kind === 'avatar' ? 5 * 1024 * 1024 : 15 * 1024 * 1024);
   });
+  ipcMain.handle('profile:save-processed-widget',(event,dataUrl:unknown)=>{if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame)throw new Error('Origem de imagem inválida.');return profileService.storeProcessedWidget(dataUrl);});
   ipcMain.handle('profile:remove-media', (_e, value: unknown) => {
     if (value !== 'avatar' && value !== 'banner') throw new Error('Tipo de imagem inválido.');
     const p = profileService.load(currentGame); return profileService.save({ ...p, [value === 'avatar' ? 'avatarPath' : 'bannerPath']: null });

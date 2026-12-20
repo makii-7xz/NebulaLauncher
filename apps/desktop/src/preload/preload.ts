@@ -12,7 +12,7 @@ const api: NebulaApi = {
     remove: (id) => ipcRenderer.invoke('games:remove', id),
     launch: (id) => ipcRenderer.invoke('games:launch', id),
   },
-  profile: { get: () => ipcRenderer.invoke('profile:get'), save: (value) => ipcRenderer.invoke('profile:save', value), upload: (kind) => ipcRenderer.invoke('profile:upload', kind), removeMedia: (kind) => ipcRenderer.invoke('profile:remove-media', kind) },
+  profile: { get: () => ipcRenderer.invoke('profile:get'), save: (value) => ipcRenderer.invoke('profile:save', value), upload: (kind) => ipcRenderer.invoke('profile:upload', kind), saveProcessedWidget:dataUrl=>ipcRenderer.invoke('profile:save-processed-widget',dataUrl), removeMedia: (kind) => ipcRenderer.invoke('profile:remove-media', kind) },
   settings: { get: () => ipcRenderer.invoke('settings:get'), save: (value) => ipcRenderer.invoke('settings:save', value) },
   monitor:{snapshot:()=>ipcRenderer.invoke('monitor:snapshot')},
   runtime:{get:()=>ipcRenderer.invoke('runtime:get'),save:value=>ipcRenderer.invoke('runtime:save',value)},
