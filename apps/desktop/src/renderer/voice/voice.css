@@ -1,0 +1,32 @@
+.voice-overlay{position:fixed;right:22px;bottom:22px;z-index:3000;display:grid;gap:9px;width:min(540px,55vw);pointer-events:none;font:13px "Segoe UI",sans-serif;color:var(--ink)}
+.voice-overlay>*{pointer-events:auto;justify-self:end}
+.voice-overlay section,.voice-overlay>button{padding:14px;background:var(--panel);border:1px solid var(--highlight);border-radius:12px;box-shadow:0 15px 48px #0006;max-width:100%}
+.voice-overlay section{display:grid;gap:12px;min-width:370px;max-height:83vh;grid-template-rows:auto auto auto minmax(0,auto)}
+.voice-overlay button,.voice-overlay select,.voice-form input,.audio-settings input,.audio-settings select,.channel-access select{background:var(--rail);color:var(--ink);padding:8px;border-radius:6px;border:1px solid var(--line);max-width:100%}
+.voice-overlay button{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+.voice-overlay button:hover{border-color:var(--highlight)}
+.voice-overlay button:disabled{opacity:.55;cursor:default}
+.voice-overlay header,.voice-controls,.speaker-line,.voice-form{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.voice-overlay header span{color:var(--soft);margin-left:auto}
+.voice-overlay button.live{background:#19654d;color:white}
+.voice-overlay button.hang{background:#bb334d;color:white;margin-left:auto}
+.voice-overlay section.voice-mini{min-width:310px}
+.voice-overlay small{color:var(--soft)}
+.speakers{overflow:auto;max-height:48vh;min-height:0}
+.speaker{padding:8px;border-top:1px solid var(--line)}
+.speaker-line b{display:grid;place-items:center;background:var(--active);border-radius:50%;height:30px;width:30px;color:var(--highlight)}
+.speaking .speaker-line b{outline:2px solid #47dc9c}
+.speaker-line input{width:78px;margin-left:auto}
+.speaker video{width:100%;max-height:34vh;background:#080810;cursor:zoom-in}
+.speaker video:fullscreen{max-height:none;height:100%}
+.speaker details summary{cursor:pointer}
+.voice-overlay input,.audio-settings input{accent-color:var(--action)}
+.voice-form{margin:12px 0;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.voice-form input[type=number]{width:65px}
+.audio-settings{display:grid;gap:12px;font-size:13px}
+.audio-settings label{display:flex;justify-content:space-between;gap:16px;align-items:center}
+.audio-settings select,.audio-settings input[type=range]{width:50%}
+.audio-settings meter{width:100%}
+.audio-settings button{justify-self:start}
+.channel-link small{color:var(--soft);white-space:normal}
+.channel-access>div{display:grid;gap:7px}

@@ -1,0 +1,142 @@
+.shell{
+  --base:#100e19;--rail:#19152a;--panel:#211d31;--ink:#f3f1fb;--soft:#b3aec4;
+  --action:#8544e2;--active:#39265c;--highlight:#cca5ff;--line:#332c46;--on:white;
+  background:var(--base);color:var(--ink);font-family:"Segoe UI",sans-serif;
+}
+.shell[data-theme="#EF4444"]{--base:#140e10;--rail:#221519;--panel:#291a1e;--action:#c72a3a;--highlight:#ff9198;--active:#52232b;--line:#40272d}
+.shell[data-theme="#17376B"]{--base:#091220;--rail:#101e34;--panel:#182941;--action:#205bb7;--highlight:#83b9ff;--active:#1d3c69;--line:#293d59}
+.shell[data-theme="#22D3EE"]{--base:#081415;--rail:#0b2023;--panel:#132a2e;--action:#22d3ee;--on:#04262b;--highlight:#61edff;--active:#10434e;--line:#204046}
+.shell[data-theme="#FFFFFF"]{--base:#f3f5fa;--rail:#fff;--panel:white;--ink:#191e2e;--soft:#535d73;--action:#31394d;--active:#e6eaf3;--highlight:#383f6e;--line:#d9ddec;color-scheme:light}
+.shell :is(.sidebar,.titlebar,.settings-group,.game-card,.detail-panel,.library-toolbar,.activity-strip,.inline-empty,.social-panel,.community-card,.community-channel-rail,.community-content,.social-left,.social-right,.settings-content .about-card){
+  background:var(--panel);color:var(--ink);border-color:var(--line);box-shadow:none
+}
+.shell :is(.sidebar,.titlebar){background:var(--rail)}
+.shell .sidebar{width:220px;padding:0 13px 14px;overflow-y:auto}
+.shell .brand-mark,.shell .avatar,.shell .about-mark{background:var(--action);color:var(--on);box-shadow:none;border:0}
+.shell .brand-name,.shell .brand-name span,.shell .user-info strong,.shell .breadcrumbs strong,.shell .game-card-title,.shell .section-heading h3,.shell .setting-row strong,.shell .accent-setting strong,.shell .settings-group h2,.shell .page-heading h1,.shell .welcome-row h1{color:var(--ink)}
+.shell :is(.nav-item,.breadcrumbs,.icon-button,.window-btn,.section-label,.nav-caption,.user-info span,.game-card-info span,.page-heading p,.section-heading p,.welcome-row p,.settings-group p,.settings-group span,.detail-description,.quick-game,.quick-empty,.category-tabs button,.detail-meta,.social-head p){color:var(--soft)}
+.shell .nav-item{height:38px;font-size:13px;font-weight:500}
+.shell .nav-item:hover,.shell .nav-item.active,.shell .category-tabs .selected,.shell .social-tabs button.active,.shell .editor-tabs button.active,.shell .user-card:hover,.shell .quick-game:hover{background:var(--active);color:var(--highlight);border-color:transparent}
+.shell .nav-item.active:before,.shell .nav-item.active:after{background:var(--highlight);box-shadow:none}
+.shell :is(.primary-button,.community-primary,.send-button,.compose-send,.social-search button,.toggle.on,.privacy-toggle.on,.switch.on,.card-play){background:var(--action);color:var(--on);box-shadow:none;border-color:transparent}
+.shell :is(.primary-button,.secondary-button,.community-primary){border-radius:6px;padding:10px 16px;font-size:13px}
+.shell .primary-button:hover,.shell .card-play:hover{filter:brightness(1.13)}
+.shell :is(.section-link,.back-link,.feature-kicker,.social-kicker,.community-kicker,.social-id,.detail-favorite.is-favorite){color:var(--highlight)}
+.shell :is(.secondary-button,.search-box,.library-search,.social-quiet,.social-icon-button,.path-box,.social-state,.social-user-row,.presence-card,.chat-compose,.community-compose,.test-account){background:var(--rail);border-color:var(--line);color:var(--ink)}
+.shell :is(.search-box input,.library-search input,.chat-compose input,.community-compose input,.path-box code){color:var(--ink)}
+.shell :is(.welcome-mark,.hero-index,.page-footer,.eyebrow,.settings-nav,.live-pip,.activity-strip,.section-heading p,.profile-cover-lines){display:none}
+.shell .content-scroll{padding:0 clamp(20px,3vw,46px) 35px;scrollbar-color:var(--active) var(--base)}
+.shell .page-heading>div:first-child{margin-right:auto}
+.shell .page-heading{gap:10px}
+.shell .feature-hero{height:clamp(270px,33vh,400px);border:0;background:var(--rail);border-radius:8px}
+.shell .feature-art{inset:0}
+.shell .feature-shade{background:linear-gradient(90deg,#0a0912f7,#0a0912a8 35%,transparent 83%)}
+.shell .feature-copy{color:white;top:50%;transform:translateY(-50%);max-width:55%}
+.shell .feature-copy h2{font-size:clamp(24px,2.5vw,40px);line-height:1.08;overflow-wrap:anywhere}
+.shell .feature-kicker{color:#e7e3f2}
+.shell .empty-hero{background:#1b1727}
+.shell .library-grid{grid-template-columns:repeat(auto-fill,minmax(164px,1fr));gap:18px 14px}
+.shell .library-grid .art-button,.shell .game-grid .art-button{height:auto;aspect-ratio:2/3}
+.shell.compact-library .library-grid{grid-template-columns:repeat(auto-fill,minmax(122px,1fr))}
+.shell .detail-art{width:155px;height:232px}
+.shell .game-art{background:var(--panel);height:100%;color:var(--ink)}
+.real-art img,.tiny-art img,.player-banner img,.profile-portrait img,.avatar img{width:100%;height:100%;object-fit:cover}
+.shell .icon-art{flex-direction:column;gap:15px;font-size:14px;padding:15px;text-align:center}
+.game-icon{display:inline-block;width:19px;height:19px;object-fit:contain;vertical-align:middle;border-radius:3px;margin-right:7px}
+.shell .game-card-title{font-size:13px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.shell .game-card-info{gap:6px;padding:12px}
+.shell .game-card-info span{padding-left:1px;font-size:11px}
+.shell .game-card:hover{border-color:var(--highlight)}
+.shell .shared-games{margin-top:20px;font-size:13px}
+.shared-games h3{margin:0 0 7px;font-size:16px}
+.shared-games span{margin-right:18px}
+.shell .settings-layout{display:block;max-width:850px}
+.shell .swatches button{width:32px;height:32px;border:1px solid #8889}
+.shell .swatches button.chosen{outline:2px solid var(--highlight);outline-offset:3px;box-shadow:none}
+.shell .swatches{gap:13px}
+.shell .profile-page-head{align-items:center;margin-bottom:12px}
+.profile-account{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:13px}
+.shell .profile-experience{max-width:1040px;padding-top:18px}
+.shell .profile-canvas{padding:0 0 22px;color:#fff;border:0;border-radius:9px;box-shadow:none;isolation:isolate}
+.profile-canvas:before{content:"";position:absolute;inset:0;background:linear-gradient(#0b09153b,#080710ad);z-index:-1}
+.player-banner{height:clamp(178px,23vh,300px);position:relative}
+.player-banner:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 47%,#09081280)}
+.shell .profile-identity-card{margin:-48px 28px 0;align-items:center;min-height:auto;padding:0 0 15px;gap:22px}
+.shell .profile-portrait{width:142px;height:142px;display:block;line-height:136px;text-align:center}
+.shell .profile-id-copy,.shell .profile-id-status{margin-top:48px}
+.shell .profile-display-name{font:650 29px "Segoe UI";color:white}
+.shell .profile-handle,.shell .profile-id-copy p{font-size:14px;color:#f3edff}
+.shell .profile-id-status{font-size:13px;background:#08081088}
+.shell .profile-meta-row{padding:15px 28px;font-size:10px;color:#eeeaf6}
+.player-columns{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(216px,1fr);gap:16px;margin:0 26px}
+.player-stack{display:flex;flex-direction:column;gap:13px;min-width:0}
+.shell .profile-widget,.shelf{padding:16px;min-height:0;backdrop-filter:none}
+.shell .profile-widget.widget-large{padding:23px}
+.shelf{background:#0d0c16cc;border-radius:9px}
+.shelf h3,.shell .widget-title{display:flex;align-items:center;margin:0 0 13px;font-size:15px;line-height:1.4;font-weight:600;color:white}
+.shelf h3 span{margin-left:auto;color:#c7c3d3;font-size:12px;font-weight:400}
+.shelf>div{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
+.shelf button{aspect-ratio:2/3;overflow:hidden;border:0;border-radius:4px;background:#ffffff0d;color:white;padding:0}
+.shelf img{width:100%;height:100%;object-fit:cover;transition:transform .2s}
+.shelf img.mini{object-fit:contain;padding:20%}
+.shelf button:hover img{transform:scale(1.04)}
+.shell .widget-copy,.shell .widget-empty,.shell .widget-game-list span,.shell .widget-status strong{font-size:13px;color:#dedbe8}
+.shell .widget-stat-pair{display:grid;grid-template-columns:1fr;gap:10px}
+.shell .widget-stat-pair>div{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-direction:row-reverse}
+.shell .widget-stat-pair b{font-size:15px;color:white}
+.shell .widget-stat-pair span,.shell .widget-caption{font-size:11px;color:#b8b4c8}
+.shell .profile-signature{margin:16px 28px 0;font-size:10px;color:#e4def0}
+.showcase-image{display:block;width:100%;height:auto;max-height:460px;object-fit:contain;border-radius:5px}
+.widget-large .showcase-image{max-height:840px}
+.widget-small .showcase-image{max-height:260px}
+.art-picker{display:flex;align-items:center;gap:12px;margin:12px 0}
+.art-picker img{width:95px;height:66px;object-fit:cover}
+.share-pref,.profile-editor{background:#171421;color:#f3efff;padding:0 16px;border-radius:8px;margin-top:14px}
+.is-editing .profile-page-head{position:sticky;top:0;background:var(--base);padding:10px 0;z-index:6}
+.profile-editor{scroll-margin-top:66px}
+.shell .editor-field,.shell .editor-help,.shell .privacy-row small,.shell .widget-config-controls label{font-size:12px}
+.shell[data-theme="#FFFFFF"] :is(.social-panel,.community-content,.community-channel-rail,.community-card,.settings-group,.detail-panel,.activity-strip,.inline-empty) :is(h2,h3,strong,p,small,.message-meta,.message-row,.message-meta strong,.social-tabs button,.setting-copy,.setting-info,.setting-label,.channel-name){color:var(--ink)}
+.shell[data-theme="#FFFFFF"] :is(.social-page,.communities-page){color:var(--ink)}
+.shell[data-theme="#FFFFFF"] .discord-login{background:#454dc6}
+@media(max-width:1150px){.shell .sidebar{width:196px}.player-columns{margin:0 14px;gap:10px}.shell .profile-portrait{width:115px;height:115px}.shell .profile-identity-card{margin-inline:16px}.shell .profile-meta-row{gap:9px;padding-inline:16px}}
+
+.shell .user-card{background:var(--panel);border-color:var(--line);color:var(--ink)}
+.shell .user-info strong,.shell .setting-row strong,.shell .accent-setting strong,.shell .privacy-row strong,.shell .settings-group .about-card strong{font-size:13px}
+.shell .user-info span,.shell .setting-row small,.shell .accent-setting>div:first-child span,.shell .settings-group p,.shell .settings-group span,.shell .library-search input,.shell .category-tabs button,.shell .game-count,.shell .section-link,.shell .breadcrumbs,.shell .search-box input,.shell .quick-empty{font-size:12px;color:var(--soft)}
+.shell :is(.setting-row,.accent-setting,.sidebar-divider,.settings-group,.user-card,.search-box kbd,.detail-panel,.path-box,.library-toolbar){border-color:var(--line)}
+.shell .sidebar-divider{background:var(--line)}
+.shell .nav-item.active svg,.shell .section-link,.shell .category-tabs .selected{color:var(--highlight)}
+.shell .setting-row strong,.shell .about-card strong{color:var(--ink)}
+.shell .settings-group h2,.shell .section-heading h3{font-size:17px}
+.shell .game-grid{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+.shell .collection-first{display:block}
+.collection-first .favorites-section{display:none}
+.shell .collection-first .game-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+.shell .collection-first .art-button{aspect-ratio:4/3}
+.shell .collection-first .real-art img{object-position:50% 25%}
+.shell .welcome-row{padding:25px 0;margin:0;min-height:0}
+.shell .page-heading{padding-top:25px}
+.shell .library-search{background:transparent;padding-left:10px}
+.shell .game-card-info{padding-right:26px}
+.shell .profile-canvas .profile-widget{display:block}
+.shell .widget-status>span,.shell .privacy-row span,.shell .widget-config button,.shell .editor-tabs button,.shell .small-action,.shell .widget-add-grid button,.shell .profile-editor input,.shell .profile-editor select,.shell .profile-editor textarea,.shell .editor-card p{font-size:12px}
+.shell .widget-status>span,.shell .privacy-row span{color:#b8b4c8}
+.shell .editor-card h3,.shell .profile-editor-heading h2{font-size:16px}
+.shell .editor-card,.shell .profile-editor,.shell .share-pref{color-scheme:dark}
+.shell .profile-editor .widget-config-top input{color:white}
+.shell .widget-config-controls{grid-template-columns:repeat(auto-fit,minmax(126px,1fr))}
+.shell .profile-editor .editor-tabs{overflow:auto}
+.shell .profile-editor .editor-tabs button{white-space:nowrap}
+.shell .game-card-title{max-width:100%}
+.shell .detail-actions{flex-wrap:wrap}
+.shell .game-grid .game-card-info span{color:var(--soft)}
+.shell .game-grid .art-button .game-art{height:100%}
+.shell .profile-portrait img{display:block}
+.shell .profile-signature{overflow-wrap:anywhere}
+.shell .share-pref{margin-bottom:18px}
+.shell .nav-item.active{box-shadow:inset 3px 0 var(--highlight)}
+.shell .social-page,.shell .community-discovery{color:var(--ink)}
+.shell :is(.community-page,.community-discovery,.community-layout,.community-channel-rail,.community-content,.channel-header,.community-compose-wrap,.social-page,.social-layout,.chat-header,.social-tabs,.chat-compose,.social-panel-title){background-color:var(--base);border-color:var(--line)}
+.shell :is(.community-content,.community-channel-rail,.channel-header,.community-card-body,.community-discovery,.social-page,.social-panel) :is(h1,h2,h3,.community-message-text,.community-message-meta strong,.message-row p,.conversation-item strong,.community-user strong,.social-id){color:var(--ink)}
+.shell :is(.community-content,.community-channel-rail,.community-card-body,.social-panel,.social-page) :is(.channel-header p,.community-message-meta time,.community-card-body p,.social-empty,.conversation-item small,.social-tabs button,.presence-card span,.social-head p){color:var(--soft)}
+.shell :is(.community-search,.invite-entry input,.community-search input,.channel-header input,.chat-tools input,.social-search,.social-search input,.social-status-row select,.presence-message,.conversation-item.selected,.community-message:hover){background:var(--rail);border-color:var(--line);color:var(--ink)}

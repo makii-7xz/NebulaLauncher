@@ -1,0 +1,51 @@
+export type Game = { icon?:string; hero?:string; source?:string; installed?:boolean; id: number; title: string; executablePath: string; arguments: string; category: string; favorite: boolean; cover: string | null; description: string; playtimeSeconds: number; lastPlayedAt: string | null; createdAt: string };
+export type PlayerStatus = 'online' | 'away' | 'busy' | 'invisible';
+export type WidgetType = 'about' | 'favorites' | 'stats' | 'total-time' | 'achievements' | 'level' | 'status' | 'recent' | 'current' | 'links' | 'custom' | 'media';
+export type ProfileWidget = { mediaPath?:string; mediaUrl?:string; id: string; type: WidgetType; title: string; enabled: boolean; order: number; size: 'small' | 'medium' | 'large'; background: 'transparent' | 'solid' | 'gradient'; backgroundColor: string; opacity: number; borderColor: string; borderRadius: number; effect: 'none' | 'glow'; content: string };
+export type ProfileDocument = {
+  userId: string; username: string; displayName: string; biography: string; avatarPath: string | null; bannerPath: string | null; avatarUrl: string | null; bannerUrl: string | null;
+  avatarPosition: number; bannerPosition: number; createdAt: string; status: PlayerStatus;
+  appearance: { primary: string; secondary: string; accent: string; background: 'solid' | 'linear' | 'radial'; angle: number; intensity: number; opacity: number; avatarBorder: string; avatarRadius: number; avatarGlow: boolean };
+  widgets: ProfileWidget[];
+  privacy: { isPublic: boolean; showLibrary: boolean; showPlaytime: boolean; showAchievements: boolean; showStatus: boolean };
+  nowPlaying: string | null;
+};
+export type ProfileAssetResult = { path: string; url: string; width: number; height: number; animated: boolean } | null;
+export type Profile = { username: string; biography: string; avatar: string; status: string };
+export type Settings = { accent: string; compactLibrary: boolean; notifications: boolean };
+export type LaunchResult = { ok: boolean; error?: string };
+export type MonitorSnapshot={capturedAt:number;cpu:{name:string;usage:number|null;mhz:number|null;temperature:number|null};memory:{total:number|null;used:number|null;free:number|null};gpus:{name:string;usage:number|null;temperature:number|null;mhz:number|null;vramTotal:number|null;vramUsed:number|null}[];disks:{name:string;total:number;used:number;free:number}[];network:{downBytesPerSecond:number|null;upBytesPerSecond:number|null};processes:{pid:number;name:string;cpu:number|null;memory:number}[]};
+export type CaptureItem={id:string;kind:'image'|'video';title:string;url:string;game:string|null;createdAt:string;favorite:boolean;mime:string;size:number};
+export type RuntimePrefs={refreshMs:number;overlayHotkey:string;overlayMode:'minimal'|'performance'|'social'|'complete';overlayOpacity:number;overlayPosition:'top-left'|'top-right'|'bottom-left'|'bottom-right';cpuAlert:number;memoryAlert:number};
+export type SocialUser = { id: string; username: string; displayName: string; presence?: string; game?: string | null; activeSince?: string | null; lastActivity?: string | null; message?: string };
+export type SocialMessage = { id: string; conversationId: string; senderId: string; username: string; displayName: string; body: string; replyTo: string | null; attachment: { name: string; mime: string; size: number; key: string } | null; editedAt: string | null; deleted: number; pinned: number; createdAt: string };
+export type SocialEvent = { event: string; data: unknown };
+export type SocialStatus = { connected: boolean; user: SocialUser | null; tokenReady: boolean };
+export type SocialConversation = { id: string; kind: 'direct'|'group'; name: string | null; createdAt: string; lastMessage?: string; lastAt?: string; members: SocialUser[] };
+export type UpdateStatus = {state:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'error'|'unconfigured';version?:string;percent?:number;message?:string};
+export type ServerPermission = 'connectVoice'|'speakVoice'|'shareScreen'|'disconnectVoice'|'manageServer'|'manageChannels'|'manageCategories'|'manageRoles'|'manageInvites'|'manageMembers'|'kickMembers'|'banMembers'|'unbanMembers'|'muteMembers'|'deleteMessages'|'pinMessages'|'sendMessages'|'attachFiles'|'createThreads'|'mentionRoles'|'mentionEveryone'|'viewChannels';
+export type CommunityServer = { id:string;ownerId:string;name:string;description:string;privacy:'public'|'private'|'unlisted';icon:string|null;banner:string|null;visual:string|Record<string,string>;welcome:string;gameTag:string;createdAt:string;memberCount:number;isOwner?:boolean;member?:boolean;categories:CommunityCategory[];channels:CommunityChannel[] };
+export type CommunityCategory = { id:string;server_id:string;name:string;position:number;created_at:string };
+export type CommunityChannel = { id:string;server_id:string;category_id:string|null;name:string;kind:'text'|'announcement'|'forum'|'voice';capacity?:number;description:string;topic:string;is_private:number;position:number;created_at:string };
+export type CommunityRole = { id:string;name:string;color:string;position:number;permissions:ServerPermission[] };
+export type CommunityMember = { id:string;username:string;displayName:string;joinedAt:string;mutedUntil:string|null;presence?:string;roles:CommunityRole[] };
+export type CommunityMessage = { id:string;serverId:string;channelId:string;threadId:string|null;senderId:string;username:string;displayName:string;body:string;replyTo:string|null;attachment:{key:string;name:string;mime:string;size:number}|null;editedAt:string|null;deleted:number;pinned:number;createdAt:string };
+export interface NebulaApi {
+  games: { cover(id:number):Promise<Game[]>; scan():Promise<Game[]>; list(): Promise<Game[]>; session():Promise<{title:string|null;since:number}>; add(): Promise<Game | null>; update(id: number, patch: Partial<Pick<Game, 'title' | 'arguments' | 'category' | 'favorite' | 'description'>>): Promise<Game[]>; remove(id: number): Promise<Game[]>; launch(id: number): Promise<LaunchResult> };
+  profile: { get(): Promise<ProfileDocument>; save(value: ProfileDocument): Promise<ProfileDocument>; upload(kind: 'avatar' | 'banner' | 'widget'): Promise<ProfileAssetResult>; removeMedia(kind: 'avatar' | 'banner'): Promise<ProfileDocument> };
+  settings: { get(): Promise<Settings>; save(value: Settings): Promise<Settings> };
+  monitor:{snapshot():Promise<MonitorSnapshot>};
+  runtime:{get():Promise<RuntimePrefs>;save(value:RuntimePrefs):Promise<RuntimePrefs>};
+  capture:{list():Promise<CaptureItem[]>;saveImage(dataUrl:string):Promise<CaptureItem>;rename(id:string,title:string):Promise<CaptureItem>;favorite(id:string,value:boolean):Promise<void>;delete(id:string):Promise<void>;open(id:string):Promise<void>;copyImage(id:string):Promise<void>;folder():Promise<void>;beginRecord():Promise<string>;appendRecord(id:string,data:string):Promise<void>;finishRecord(id:string,commit:boolean):Promise<CaptureItem|null>};
+  overlay:{close():void;passthrough(value:boolean):void;openPage(page:'friends'|'messages'|'settings'):void;onNavigate(callback:(page:'friends'|'messages'|'settings')=>void):()=>void;openSpotify():void};
+  voice: {request<T>(data:{id:string;op:string;[key:string]:unknown}):Promise<T>};
+  social: {
+    status(): Promise<SocialStatus>; accounts(): Promise<SocialUser[]>; login(userId: string): Promise<SocialStatus>; loginDiscord(): Promise<SocialStatus>; cancelDiscord():Promise<void>; logout(): Promise<void>;
+    request<T=unknown>(method: string, route: string, body?: unknown): Promise<T>;
+    upload(conversationId: string, replyTo?: string | null): Promise<SocialMessage | null>; download(conversationId:string,key:string):Promise<void>;
+    uploadServer(serverId:string,channelId:string,threadId?:string|null):Promise<unknown>; downloadServer(serverId:string,channelId:string,key:string):Promise<void>; uploadServerAsset(serverId:string,kind:'icon'|'banner'):Promise<string|null>; getServerAsset(serverId:string,key:string):Promise<string|null>;
+    connect(): Promise<boolean>; disconnect(): Promise<void>; socketEvent(event: 'typing'|'conversation:join'|'server:channel:join'|'server:channel:typing', data: {conversationId?:string;serverId?:string;channelId?:string;typing?:boolean}): Promise<boolean>; onEvent(callback: (event: SocialEvent)=>void): () => void;
+  };
+  window: { minimize(): void; toggleMaximize(): void; close(): void };
+  updates: { onStatus(callback:(status:UpdateStatus)=>void):()=>void; check():void; install():void };
+}

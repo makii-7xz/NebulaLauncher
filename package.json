@@ -1,0 +1,87 @@
+{
+  "name": "nebula-launcher",
+  "version": "0.1.1",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/makii-7xz/NebulaLauncher.git"
+  },
+  "private": true,
+  "description": "Nebula Launcher — seus jogos, sua comunidade, seu universo.",
+  "author": "Nebula Launcher",
+  "main": "apps/desktop/dist/main/main.cjs",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "tsx apps/api/src/server.ts",
+    "dev:multi": "node scripts/dev.mjs --multi",
+    "build:electron": "esbuild apps/desktop/src/main/main.ts --bundle --platform=node --format=cjs --external:electron --external:sql.js --outfile=apps/desktop/dist/main/main.cjs && esbuild apps/desktop/src/preload/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=apps/desktop/dist/preload/preload.cjs",
+    "build": "npm run typecheck && npm run build:electron && vite build --config apps/desktop/vite.config.ts && electron-builder",
+    "typecheck": "tsc --noEmit -p apps/desktop/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json",
+    "test": "vitest run",
+    "test:voice": "tsx scripts/voice-e2e.mts",
+    "test:monitor": "tsx scripts/monitor-smoke.mts"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "fastify": "^5.12.10",
+    "lucide-react": "^0.468.0",
+    "mediasoup": "3.34.1",
+    "mediasoup-client": "3.29.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "sql.js": "^1.13.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/react": "^19.0.3",
+    "@types/react-dom": "^19.0.2",
+    "@types/sql.js": "^1.4.9",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.2",
+    "playwright": "1.66.1",
+    "postcss": "^8.4.49",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.23.16",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.9",
+    "wait-on": "^8.0.1"
+  },
+  "build": {
+    "appId": "com.nebula.launcher",
+    "productName": "Nebula Launcher",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "apps/desktop/dist/**/*",
+      "package.json",
+      "node_modules/sql.js/dist/sql-wasm.wasm"
+    ],
+    "asarUnpack": [
+      "node_modules/sql.js/dist/sql-wasm.wasm",
+      "node_modules/mediasoup/worker/out/Release/mediasoup-worker.exe"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "publish": [{
+      "provider": "github",
+      "owner": "makii-7xz",
+      "repo": "NebulaLauncher",
+      "releaseType": "release"
+    }]
+  }
+}
