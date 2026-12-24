@@ -1,0 +1,52 @@
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: deploy/online/Dockerfile.api
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      NLAUNCHER_MODE: production
+      NLAUNCHER_API_HOST: 127.0.0.1
+      NLAUNCHER_API_PORT: 4317
+      NLAUNCHER_SOCIAL_DB: /data/social.sqlite
+      NLAUNCHER_ATTACHMENT_DIR: /data/attachments
+      NLAUNCHER_DISCORD_CLIENT_ID: ${NLAUNCHER_DISCORD_CLIENT_ID:?Configure o Client ID Discord}
+      NLAUNCHER_DISCORD_REDIRECT_URI: https://${NEBULA_API_HOSTNAME}/api/auth/discord/callback
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      NLAUNCHER_GEMINI_ENABLED: ${NLAUNCHER_GEMINI_ENABLED:-0}
+      NLAUNCHER_GEMINI_MODEL: ${NLAUNCHER_GEMINI_MODEL:-gemini-2.5-flash}
+      MEDIA_BIND: 0.0.0.0
+      MEDIA_PUBLIC_HOST: ${PUBLIC_IP:?Configure PUBLIC_IP}
+      STUN_URL: stun:${NEBULA_API_HOSTNAME:?Configure NEBULA_API_HOSTNAME}:3478
+      TURN_URL: turn:${NEBULA_API_HOSTNAME}:3478
+      TURN_SECRET: ${TURN_SECRET:?Configure TURN_SECRET}
+    volumes:
+      - nebula-data:/data
+    depends_on:
+      - turn
+  proxy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      NEBULA_API_HOSTNAME: ${NEBULA_API_HOSTNAME:?Configure NEBULA_API_HOSTNAME}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+  turn:
+    build:
+      context: .
+      dockerfile: Dockerfile.turn
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      NEBULA_API_HOSTNAME: ${NEBULA_API_HOSTNAME}
+      PUBLIC_IP: ${PUBLIC_IP}
+      TURN_PRIVATE_IP: ${TURN_PRIVATE_IP:-}
+      TURN_SECRET: ${TURN_SECRET:?Configure TURN_SECRET}
+volumes:
+  nebula-data:
+  caddy-data:
+  caddy-config:

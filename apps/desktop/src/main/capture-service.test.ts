@@ -25,15 +25,15 @@ beforeEach(async()=>{folder=await mkdtemp(path.join(os.tmpdir(),'nebula-captures
 afterEach(async()=>{await service.close();await rm(folder,{recursive:true,force:true});});
 describe('CaptureService',()=>{
  it('grava imagem local, associa jogo e entrega URL sem expor o caminho',async()=>{
-  const item=await service.saveImage('data:image/png;base64,aGVsbG8=');expect(item.kind).toBe('image');expect(item.game).toBe('Jogo local');expect(item.url).toContain(item.id);expect('path' in item).toBe(false);expect(await readFile(service.pathFor(item.id)!,'utf8')).toBe('hello');
+  const item=await service.saveImage('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII=');expect(item.kind).toBe('image');expect(item.game).toBe('Jogo local');expect(item.url).toContain(item.id);expect('path' in item).toBe(false);expect((await readFile(service.pathFor(item.id)!)).subarray(1,4).toString()).toBe('PNG');
  });
  it('renomeia, favorita, abre via ID e exclui apenas item registrado',async()=>{
-  const item=await service.saveImage('data:image/webp;base64,aGVsbG8=');const renamed=await service.rename(item.id,'Minha captura');expect(renamed.title).toBe('Minha captura');expect(path.basename(service.pathFor(item.id)!)).toContain('Minha_captura');service.favorite(item.id,true);expect(service.list()[0].favorite).toBe(true);await service.delete(item.id);expect(service.list()).toHaveLength(0);
+  const item=await service.saveImage('data:image/webp;base64,UklGRgQAAABXRUJQ');const renamed=await service.rename(item.id,'Minha captura');expect(renamed.title).toBe('Minha captura');expect(path.basename(service.pathFor(item.id)!)).toContain('Minha_captura');service.favorite(item.id,true);expect(service.list()[0].favorite).toBe(true);await service.delete(item.id);expect(service.list()).toHaveLength(0);
  });
  it('salva gravação em chunks e rejeita IDs ou trechos fora do limite',async()=>{
   const id=await service.begin();await service.append(id,Buffer.from('webm').toString('base64'));const item=await service.finish(id,true);expect(item?.kind).toBe('video');expect((await stat(service.pathFor(id)!)).size).toBe(4);await expect(service.append('../other','AA==')).rejects.toThrow();
  });
  it('rejeita conteúdo de screenshot malformado e remove gravação cancelada',async()=>{
-  await expect(service.saveImage('data:image/png;base64,???')).rejects.toThrow();const id=await service.begin();await service.append(id,'AA==');expect(await service.finish(id,false)).toBeNull();expect(service.list()).toHaveLength(0);
+  await expect(service.saveImage('data:image/png;base64,???')).rejects.toThrow();await expect(service.saveImage('data:image/png;base64,aGVsbG8=')).rejects.toThrow();const id=await service.begin();await service.append(id,'AA==');expect(await service.finish(id,false)).toBeNull();expect(service.list()).toHaveLength(0);
  });
 });

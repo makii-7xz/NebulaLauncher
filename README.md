@@ -4,6 +4,12 @@
 
 Aplicativo Windows em Electron, React e TypeScript. As Fases 1 e 2 oferecem biblioteca de jogos, inicialização de executáveis e perfis locais personalizados. As Fases 3 e 4 adicionam amigos, mensagens, grupos, servidores e comunidades via API local de desenvolvimento.
 
+O projeto também inclui voz, monitoramento, capturas, Spaces e progressão. Consulte [a Fase 10](docs/PHASE10.md) para distribuição, configuração da API pública, atualização e recuperação de dados. O instalador local sem API pública configurada não oferece acesso social online.
+
+Consulte o [guia de implantação online](docs/ONLINE_DEPLOY.md) para configurar a hospedagem e conectar computadores diferentes.
+
+O módulo Nubi e a configuração opcional do Gemini estão documentados na [Fase 11](docs/PHASE11.md).
+
 ## Requisitos
 
 - Windows 10/11
@@ -20,7 +26,8 @@ npm run dev
 Para gerar o instalador Windows NSIS:
 
 ```powershell
-npm run build
+npm run build -- --publish never
+node scripts/verify-release.mjs
 ```
 
 Para validar tipos e executar os testes locais:

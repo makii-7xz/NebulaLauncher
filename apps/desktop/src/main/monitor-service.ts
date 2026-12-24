@@ -1,5 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import os from 'node:os';
+import { statfs } from 'node:fs/promises';
+import { setTimeout as wait } from 'node:timers/promises';
 
 const run = promisify(execFile);
 const script = String.raw`
@@ -14,11 +17,11 @@ try{$gmem=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUAdap
 try{$disk=Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | ForEach-Object { @{name=$_.DeviceID;total=[double]$_.Size;free=[double]$_.FreeSpace} }}catch{}
 try{$net=Get-NetAdapterStatistics | ForEach-Object { @{rx=[double]$_.ReceivedBytes;tx=[double]$_.SentBytes} }}catch{}
 try{$proc=Get-Process | ForEach-Object { $c=$null;try{$c=[double]$_.CPU}catch{};@{pid=$_.Id;name=$_.ProcessName;cpu=$c;memory=[double]$_.WorkingSet64} }}catch{}
-$gpuUsage=0.0
-if($perf){$gpuUsage=($perf | Measure-Object -Property UtilizationPercentage -Maximum).Maximum}
-$dedicated=0.0
-if($gmem){$dedicated=($gmem | Measure-Object -Property DedicatedUsage -Maximum).Maximum}
-@{cpu=@{name=($cpu | Select-Object -First 1 -ExpandProperty Name);usage=($cpu | Measure-Object -Property LoadPercentage -Average).Average;mhz=($cpu | Measure-Object -Property CurrentClockSpeed -Average).Average;cores=($cpu | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum};memory=@{total=[double]$mem.TotalVisibleMemorySize*1024;free=[double]$mem.FreePhysicalMemory*1024};gpu=@($gpu | ForEach-Object {@{name=$_.Name;vram=[double]$_.AdapterRAM;usage=$gpuUsage;usedVram=$dedicated}});disks=@($disk);network=@($net);processes=@($proc)} | ConvertTo-Json -Depth 6 -Compress
+$gpuUsage=$null
+if($perf -and @($gpu).Count -eq 1){$gpuUsage=($perf | Measure-Object -Property UtilizationPercentage -Maximum).Maximum}
+$dedicated=$null
+if($gmem -and @($gpu).Count -eq 1){$dedicated=($gmem | Measure-Object -Property DedicatedUsage -Maximum).Maximum}
+@{cpu=@{name=($cpu | Select-Object -First 1 -ExpandProperty Name);usage=($cpu | Measure-Object -Property LoadPercentage -Average).Average;mhz=($cpu | Measure-Object -Property CurrentClockSpeed -Average).Average;cores=($cpu | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum};memory=@{total=[double]$mem.TotalVisibleMemorySize*1024;free=[double]$mem.FreePhysicalMemory*1024};gpu=@($gpu | ForEach-Object {@{name=$_.Name;vram=if($_.AdapterRAM -gt 0){[double]$_.AdapterRAM}else{$null};usage=$gpuUsage;usedVram=$dedicated}});disks=@($disk);network=@($net);processes=@($proc)} | ConvertTo-Json -Depth 6 -Compress
 } catch { @{error=$_.Exception.Message;where=$_.InvocationInfo.PositionMessage} | ConvertTo-Json -Compress }
 `;
 
@@ -40,6 +43,8 @@ export class MonitorService {
   private inflight:Promise<MonitorSnapshot>|undefined;
   private cached:MonitorSnapshot|undefined;
   private cachedAt=0;
+  private fallbackUntil=0;
+  private nativeCpu:{idle:number;total:number}|undefined;
   snapshot():Promise<MonitorSnapshot>{
     if(this.inflight)return this.inflight;
     if(this.cached&&Date.now()-this.cachedAt<900)return Promise.resolve(this.cached);
@@ -47,9 +52,26 @@ export class MonitorService {
     return this.inflight;
   }
   private async readSnapshot():Promise<MonitorSnapshot>{
+    if(Date.now()>=this.fallbackUntil){
+      try{return await this.readWindowsSnapshot();}
+      catch{this.fallbackUntil=Date.now()+60000;console.warn('Monitor: sensores Windows indisponíveis; usando métricas nativas.');}
+    }
+    const counters=()=>os.cpus().reduce((a,c)=>({idle:a.idle+c.times.idle,total:a.total+Object.values(c.times).reduce((x,y)=>x+y,0)}),{idle:0,total:0});
+    let next=counters();
+    if(!this.nativeCpu){this.nativeCpu=next;await wait(250);next=counters();}
+    const delta=next.total-this.nativeCpu.total;
+    const usage=delta>0?Math.max(0,Math.min(100,100*(1-(next.idle-this.nativeCpu.idle)/delta))):null;
+    this.nativeCpu=next;
+    const root=process.env.SystemDrive?process.env.SystemDrive+'\\':os.homedir().split(/[\\/]/)[0]+'\\';
+    const disks:MonitorSnapshot['disks']=[];
+    try{const s=await statfs(root);const total=s.blocks*s.bsize,free=s.bavail*s.bsize;disks.push({name:root,total,free,used:total-free});}catch{}
+    const total=os.totalmem(),free=os.freemem();
+    return {capturedAt:Date.now(),cpu:{name:os.cpus()[0]?.model??'CPU',usage,mhz:null,temperature:null},memory:{total,free,used:total-free},gpus:[],disks,network:{downBytesPerSecond:null,upBytesPerSecond:null},processes:[]};
+  }
+  private async readWindowsSnapshot():Promise<MonitorSnapshot>{
     if(process.platform!=='win32')throw new Error('O monitor de hardware desta versão requer Windows 10 ou 11.');
     const encoded=Buffer.from(script,'utf16le').toString('base64');
-    const {stdout}=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',encoded],{windowsHide:true,timeout:12000,maxBuffer:4*1024*1024});
+    const {stdout}=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-EncodedCommand',encoded],{windowsHide:true,timeout:15000,maxBuffer:4*1024*1024});
     const raw=JSON.parse(stdout.trim()) as Raw&{error?:string;where?:string};if(raw.error)throw new Error(`Leitura do Windows indisponível: ${raw.error}`);
     const now=Date.now(),seconds=this.last?Math.max(.1,(now-this.lastAt)/1000):0;
     const net=(items:Raw['network'])=>({rx:(items??[]).reduce((n,x)=>n+(x.rx??0),0),tx:(items??[]).reduce((n,x)=>n+(x.tx??0),0)});

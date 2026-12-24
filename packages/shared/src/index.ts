@@ -1,3 +1,5 @@
+export type * from './spaces';
+export type * from './progression';
 export type Game = { icon?:string; hero?:string; source?:string; installed?:boolean; id: number; title: string; executablePath: string; arguments: string; category: string; favorite: boolean; cover: string | null; description: string; playtimeSeconds: number; lastPlayedAt: string | null; createdAt: string };
 export type PlayerStatus = 'online' | 'away' | 'busy' | 'invisible';
 export type WidgetType = 'about' | 'favorites' | 'stats' | 'total-time' | 'achievements' | 'level' | 'status' | 'recent' | 'current' | 'links' | 'custom' | 'media';
@@ -20,9 +22,9 @@ export type RuntimePrefs={refreshMs:number;overlayHotkey:string;overlayMode:'min
 export type SocialUser = { id: string; username: string; displayName: string; presence?: string; game?: string | null; activeSince?: string | null; lastActivity?: string | null; message?: string };
 export type SocialMessage = { id: string; conversationId: string; senderId: string; username: string; displayName: string; body: string; replyTo: string | null; attachment: { name: string; mime: string; size: number; key: string } | null; editedAt: string | null; deleted: number; pinned: number; createdAt: string };
 export type SocialEvent = { event: string; data: unknown };
-export type SocialStatus = { connected: boolean; user: SocialUser | null; tokenReady: boolean };
+export type SocialStatus = { connected: boolean; user: SocialUser | null; tokenReady: boolean; mode?:'online'|'local'|'development'|'unavailable' };
 export type SocialConversation = { id: string; kind: 'direct'|'group'; name: string | null; createdAt: string; lastMessage?: string; lastAt?: string; members: SocialUser[] };
-export type UpdateStatus = {state:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'error'|'unconfigured';version?:string;percent?:number;message?:string};
+export type UpdateStatus = {state:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'deferred'|'installing'|'error'|'unconfigured';version?:string;percent?:number;message?:string};
 export type ServerPermission = 'connectVoice'|'speakVoice'|'shareScreen'|'disconnectVoice'|'manageServer'|'manageChannels'|'manageCategories'|'manageRoles'|'manageInvites'|'manageMembers'|'kickMembers'|'banMembers'|'unbanMembers'|'muteMembers'|'deleteMessages'|'pinMessages'|'sendMessages'|'attachFiles'|'createThreads'|'mentionRoles'|'mentionEveryone'|'viewChannels';
 export type CommunityServer = { id:string;ownerId:string;name:string;description:string;privacy:'public'|'private'|'unlisted';icon:string|null;banner:string|null;visual:string|Record<string,string>;welcome:string;gameTag:string;createdAt:string;memberCount:number;isOwner?:boolean;member?:boolean;categories:CommunityCategory[];channels:CommunityChannel[] };
 export type CommunityCategory = { id:string;server_id:string;name:string;position:number;created_at:string };
@@ -31,13 +33,14 @@ export type CommunityRole = { id:string;name:string;color:string;position:number
 export type CommunityMember = { id:string;username:string;displayName:string;joinedAt:string;mutedUntil:string|null;presence?:string;roles:CommunityRole[] };
 export type CommunityMessage = { id:string;serverId:string;channelId:string;threadId:string|null;senderId:string;username:string;displayName:string;body:string;replyTo:string|null;attachment:{key:string;name:string;mime:string;size:number}|null;editedAt:string|null;deleted:number;pinned:number;createdAt:string };
 export interface NebulaApi {
+  ai: NebulaAIApi;
   games: { cover(id:number):Promise<Game[]>; scan():Promise<Game[]>; list(): Promise<Game[]>; session():Promise<{title:string|null;since:number}>; add(): Promise<Game | null>; update(id: number, patch: Partial<Pick<Game, 'title' | 'arguments' | 'category' | 'favorite' | 'description'>>): Promise<Game[]>; remove(id: number): Promise<Game[]>; launch(id: number): Promise<LaunchResult> };
   profile: { get(): Promise<ProfileDocument>; save(value: ProfileDocument): Promise<ProfileDocument>; upload(kind: 'avatar' | 'banner' | 'widget' | 'profile-background'): Promise<ProfileAssetResult>; saveProcessedWidget(dataUrl:string):Promise<ProfileAssetResult>; removeMedia(kind: 'avatar' | 'banner'): Promise<ProfileDocument> };
   settings: { get(): Promise<Settings>; save(value: Settings): Promise<Settings> };
   monitor:{snapshot():Promise<MonitorSnapshot>};
   runtime:{get():Promise<RuntimePrefs>;save(value:RuntimePrefs):Promise<RuntimePrefs>};
   capture:{list():Promise<CaptureItem[]>;saveImage(dataUrl:string):Promise<CaptureItem>;rename(id:string,title:string):Promise<CaptureItem>;favorite(id:string,value:boolean):Promise<void>;delete(id:string):Promise<void>;open(id:string):Promise<void>;copyImage(id:string):Promise<void>;folder():Promise<void>;beginRecord():Promise<string>;appendRecord(id:string,data:string):Promise<void>;finishRecord(id:string,commit:boolean):Promise<CaptureItem|null>};
-  overlay:{close():void;passthrough(value:boolean):void;openPage(page:'friends'|'messages'|'settings'):void;onNavigate(callback:(page:'friends'|'messages'|'settings')=>void):()=>void;openSpotify():void};
+  overlay:{close():void;passthrough(value:boolean):void;openSpotify():void};
   voice: {request<T>(data:{id:string;op:string;[key:string]:unknown}):Promise<T>};
   social: {
     status(): Promise<SocialStatus>; accounts(): Promise<SocialUser[]>; login(userId: string): Promise<SocialStatus>; loginDiscord(): Promise<SocialStatus>; cancelDiscord():Promise<void>; logout(): Promise<void>;
@@ -49,3 +52,4 @@ export interface NebulaApi {
   window: { minimize(): void; toggleMaximize(): void; close(): void };
   updates: { onStatus(callback:(status:UpdateStatus)=>void):()=>void; check():void; install():void };
 }
+import type { NebulaAIApi } from './nebula-ai';

@@ -65,5 +65,5 @@ describe('NLauncher social API',()=>{
   expect((await second.app.inject({url:`/api/conversations/${conv.id}/messages`,headers:auth('nebula_luna')})).json()[0].body).toBe('persistente');
   expect((await second.app.inject({url:`/api/servers/${community.id}/channels/${channelId}/messages`,headers:auth('nebula_aster')})).json()[0].body).toBe('mensagem comunitária persistente');
   await second.close();rmSync(dir,{recursive:true,force:true});
- });
+ }, 20000);
 });

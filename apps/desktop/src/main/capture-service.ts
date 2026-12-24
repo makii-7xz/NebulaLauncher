@@ -10,6 +10,7 @@ export class CaptureService {
  private pending=new Map<string,{file:string;size:number}>();
  constructor(userData:string,private store:Store,private currentGame:()=>string|null){this.root=path.join(userData,'Nebula Captures');}
  async initialize(){await mkdir(this.root,{recursive:true});}
+ hasActiveRecording(){return this.pending.size>0;}
  private owned(file:string){return path.resolve(file).startsWith(path.resolve(this.root)+path.sep);}
  private item(row:Row):CaptureItem{return {id:row.id,kind:row.kind,title:row.title,url:`nebula-media://capture/${row.id}`,game:row.game,createdAt:row.created_at,favorite:!!row.favorite,mime:row.mime,size:row.size};}
  pathFor(id:string){if(!/^[a-f0-9-]{36}$/i.test(id))return null;const row=this.store.all('SELECT path FROM captures WHERE id=?',id)[0];const file=row?String(row.path):'';return this.owned(file)?file:null;}
@@ -18,6 +19,9 @@ export class CaptureService {
   const m=/^data:image\/(png|jpeg|webp);base64,([a-z0-9+/=]+)$/i.exec(dataUrl);
   if(!m)throw Error('Formato de captura inválido.');
   const bytes=Buffer.from(m[2],'base64');if(!bytes.length||bytes.length>32*1024*1024)throw Error('A imagem excede 32 MB.');
+  const format=m[1].toLowerCase();
+  const valid=format==='png'?bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):format==='jpeg'?bytes[0]===255&&bytes[1]===216&&bytes[2]===255:bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP';
+  if(!valid)throw Error('O conteúdo da imagem não corresponde ao formato.');
   const ext=m[1].toLowerCase()==='jpeg'?'jpg':m[1].toLowerCase(),id=randomUUID(),file=path.join(this.root,`${id}.${ext}`),created=new Date().toISOString();
   await writeFile(file,bytes,{flag:'wx'});this.store.run('INSERT INTO captures VALUES(?,?,?,?,?,?,?,?,?)',id,'image',`Captura ${new Date(created).toLocaleString('pt-BR')}`,file,this.currentGame(),created,0,'image/'+m[1].toLowerCase(),bytes.length);
   return this.list().find(x=>x.id===id)!;

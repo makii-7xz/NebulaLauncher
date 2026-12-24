@@ -60,9 +60,11 @@ Gerenciador de mods, perfis e integrações autorizadas.
 
 Atividades compartilhadas, eventos, classificações e histórico de partidas.
 
-## Fase 9 — Experiência
+Implementação local e limites operacionais documentados em [PHASE8.md](PHASE8.md).
 
-XP, conquistas, temas, integrações Steam/Epic e streaming.
+## Fase 9 — Gamificação e integrações
+
+XP, conquistas, missões, rankings, cosméticos e consulta pública Steam. Consulte [PHASE9.md](PHASE9.md) para os limites da vinculação de contas e da integração Epic.
 
 ## Fase 10 — Lançamento
 

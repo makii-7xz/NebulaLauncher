@@ -1,10 +1,15 @@
 import {registerVoice} from './voice';
+import {registerSpaces,spacesSchema} from './spaces';
+import {registerProgression,progressionSchema} from './progression';
+import {registerPlatformCatalog} from './platform-catalog';
+import {registerAI} from './ai';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { randomBytes, createHash } from 'node:crypto';
 import path from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import initSqlJs, { type Database } from 'sql.js';
 import { Server } from 'socket.io';
+import { openDatabaseFile, writeDatabaseFile, migrateDatabase } from '../../../packages/shared/src/database-file';
 
 type User = { id: string; username: string; displayName: string };
 type Session = { user: User; token: string };
@@ -12,11 +17,20 @@ const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const safe = (v: unknown, max = 2000) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 const id = () => randomBytes(12).toString('hex');
 
-export async function createSocialServer(options: { authKey: string; databasePath?: string; attachmentDir?: string; port?: number; host?: string; discordClientId?: string; discordRedirectUri?: string; fetcher?: typeof fetch } = { authKey: 'test' }) {
-  if (!options.authKey || options.authKey.length < 16) throw new Error('NLAUNCHER_DEV_AUTH_KEY deve ter ao menos 16 caracteres.');
-  const SQL = await initSqlJs({ locateFile: () => path.resolve('node_modules/sql.js/dist/sql-wasm.wasm') });
-  const db: Database = options.databasePath ? new SQL.Database(require('node:fs').existsSync(options.databasePath) ? require('node:fs').readFileSync(options.databasePath) : undefined) : new SQL.Database();
-  const persist = () => { if (options.databasePath) writeFileSync(options.databasePath, Buffer.from(db.export())); };
+export async function createSocialServer(options: { authKey: string; production?:boolean; localOnly?:boolean; wasmPath?:string; databasePath?: string; attachmentDir?: string; port?: number; host?: string; discordClientId?: string; discordRedirectUri?: string; fetcher?: typeof fetch; progressNow?:()=>Date; steamKey?:string; steamFetcher?:typeof fetch } = { authKey: 'test' }) {
+  if (!options.production && (!options.authKey || options.authKey.length < 16)) throw new Error('NLAUNCHER_DEV_AUTH_KEY deve ter ao menos 16 caracteres.');
+  if (options.production && !options.databasePath) throw new Error('Configure um banco persistente para produção.');
+  if(options.localOnly && !options.production)throw new Error('O serviço local exige o modo protegido.');
+  if(options.production && !options.localOnly && (!(options.discordClientId??process.env.NLAUNCHER_DISCORD_CLIENT_ID) || !/^https:\/\//.test(options.discordRedirectUri??process.env.NLAUNCHER_DISCORD_REDIRECT_URI??''))) throw new Error('Produção exige Client ID Discord e callback HTTPS.');
+  if(options.localOnly && options.discordRedirectUri!=='http://127.0.0.1:4317/api/auth/discord/callback')throw new Error('Callback local inválido.');
+  const SQL = await initSqlJs({ locateFile: () => options.wasmPath??path.resolve('node_modules/sql.js/dist/sql-wasm.wasm') });
+  const db: Database = openDatabaseFile(SQL, options.databasePath);
+  const persist = () => {
+    if (!options.databasePath) return;
+    const bytes = db.export();
+    db.run('PRAGMA foreign_keys=ON');
+    writeDatabaseFile(options.databasePath, bytes);
+  };
   const q = (sql: string, ...args: (string | number | null)[]) => { const s = db.prepare(sql); s.bind(args); const rows: Record<string, unknown>[]=[]; while(s.step()) rows.push(s.getAsObject()); s.free(); return rows; };
   const run = (sql: string, ...args: (string | number | null)[]) => { db.run(sql,args); persist(); };
   db.exec(`PRAGMA foreign_keys=ON;
@@ -51,10 +65,34 @@ CREATE TABLE IF NOT EXISTS server_reactions(message_id TEXT NOT NULL,user_id TEX
 CREATE TABLE IF NOT EXISTS server_moderation(id TEXT PRIMARY KEY,server_id TEXT NOT NULL,actor_id TEXT NOT NULL,target_id TEXT,action TEXT NOT NULL,reason TEXT NOT NULL,data TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS server_audit(id TEXT PRIMARY KEY,server_id TEXT NOT NULL,actor_id TEXT NOT NULL,action TEXT NOT NULL,target_id TEXT,data TEXT NOT NULL,created_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS server_reports(id TEXT PRIMARY KEY,server_id TEXT NOT NULL,reporter_id TEXT NOT NULL,target_id TEXT NOT NULL,reason TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'open',created_at TEXT NOT NULL,resolved_by TEXT,resolved_at TEXT);`);
-  const seeds = [['nebula_aster','aster','Aster'],['nebula_luna','luna','Luna'],['nebula_orion','orion','Orion'],['nebula_vesper','vesper','Vesper']];
+  db.exec(spacesSchema);
+  db.exec(progressionSchema);
+  migrateDatabase(db, 'social', [database => {
+    database.run('CREATE INDEX IF NOT EXISTS messages_conversation_created ON messages(conversation_id,created_at)');
+    database.run('CREATE INDEX IF NOT EXISTS server_messages_channel_created ON server_messages(channel_id,created_at)');
+  }]);
+  if(!q('PRAGMA table_info(space_profiles)').some(c=>c.name==='category'))db.exec("ALTER TABLE space_profiles ADD COLUMN category TEXT NOT NULL DEFAULT ''");
+  const seeds = options.production ? [] : [['nebula_aster','aster','Aster'],['nebula_luna','luna','Luna'],['nebula_orion','orion','Orion'],['nebula_vesper','vesper','Vesper']];
   for (const [uid, username, display] of seeds) if (!q('SELECT id FROM users WHERE id=?',uid).length) run('INSERT INTO users VALUES(?,?,?,?)',uid,username,display,new Date().toISOString());
+  persist();
 
-  const app: FastifyInstance = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024 });
+  const app: FastifyInstance = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: options.production&&!options.localOnly?'loopback':false });
+  if(options.localOnly)app.addHook('onRequest',async(req,reply)=>{
+    if(req.headers.host!=='127.0.0.1:4317')return reply.code(403).send({error:'Origem local inválida.'});
+    if(req.url.startsWith('/api/auth/discord/start')&&req.headers['x-nebula-client']!=='desktop')return reply.code(403).send({error:'Cliente inválido.'});
+  });
+  const authAttempts=new Map<string,{count:number;reset:number}>();
+  app.addHook('onRequest',async(req,reply)=>{
+    if(!req.url.startsWith('/api/auth/'))return;
+    const now=Date.now(),key=req.ip;
+    let entry=authAttempts.get(key);
+    if(!entry||entry.reset<=now){
+      if(authAttempts.size>=10000){for(const [ip,value] of authAttempts)if(value.reset<=now)authAttempts.delete(ip);}
+      if(authAttempts.size>=10000)return reply.code(429).send({error:'Tente novamente mais tarde.'});
+      entry={count:0,reset:now+60000};authAttempts.set(key,entry);
+    }
+    if(++entry.count>120)return reply.code(429).send({error:'Muitas tentativas. Aguarde um minuto.'});
+  });
   const io = new Server(app.server, { cors: { origin: false }, maxHttpBufferSize: 12 * 1024 * 1024 });
   const online = new Map<string, { sockets: Set<string>; status: string; message: string; game: string | null; since: string; last: string }>();
   const discordClientId=options.discordClientId??process.env.NLAUNCHER_DISCORD_CLIENT_ID??'';
@@ -94,14 +132,15 @@ CREATE TABLE IF NOT EXISTS server_reports(id TEXT PRIMARY KEY,server_id TEXT NOT
   const moderation=(sid:string,actor:string,target:string|null,action:string,reason:string,data:unknown={})=>{const stamp=new Date().toISOString();run('INSERT INTO server_moderation VALUES(?,?,?,?,?,?,?,?)',id(),sid,actor,target,action,safe(reason,500),JSON.stringify(data),stamp);audit(sid,actor,action,target,{reason,...(typeof data==='object'&&data?data as object:{})});};
 
   app.get('/health', async()=>({ok:true}));
-  app.get('/api/dev/accounts', async(req,reply)=>{ if(req.headers['x-dev-auth']!==options.authKey)return reply.code(403).send({error:'Chave de desenvolvimento inválida.'}); return q('SELECT id,username,display_name AS displayName FROM users WHERE id IN (?,?,?,?) ORDER BY username',...seeds.map(([uid])=>uid)); });
-  app.post('/api/auth/dev-session', async(req:any,reply)=>{ if(req.headers['x-dev-auth']!==options.authKey)return reply.code(403).send({error:'Chave de desenvolvimento inválida.'}); const account=q('SELECT id,username,display_name AS displayName FROM users WHERE id=? OR username=?',safe(req.body?.userId,80),safe(req.body?.username,80))[0] as User|undefined; if(!account||!seeds.some(([uid])=>uid===account.id))return reply.code(404).send({error:'Conta de teste inexistente.'}); const token=randomBytes(32).toString('base64url'); run('INSERT INTO sessions VALUES(?,?,?)',hash(token),account.id,new Date(Date.now()+7*86400000).toISOString()); return {token,user:account}; });
+  app.get('/api/dev/accounts', async(req,reply)=>{ if(options.production)return reply.code(404).send();if(req.headers['x-dev-auth']!==options.authKey)return reply.code(403).send({error:'Chave de desenvolvimento inválida.'}); return q('SELECT id,username,display_name AS displayName FROM users WHERE id IN (?,?,?,?) ORDER BY username',...seeds.map(([uid])=>uid)); });
+  app.post('/api/auth/dev-session', async(req:any,reply)=>{ if(options.production)return reply.code(404).send();if(req.headers['x-dev-auth']!==options.authKey)return reply.code(403).send({error:'Chave de desenvolvimento inválida.'}); const account=q('SELECT id,username,display_name AS displayName FROM users WHERE id=? OR username=?',safe(req.body?.userId,80),safe(req.body?.username,80))[0] as User|undefined; if(!account||!seeds.some(([uid])=>uid===account.id))return reply.code(404).send({error:'Conta de teste inexistente.'}); const token=randomBytes(32).toString('base64url'); run('INSERT INTO sessions VALUES(?,?,?)',hash(token),account.id,new Date(Date.now()+7*86400000).toISOString()); return {token,user:account}; });
   app.addHook('preHandler', async(req,reply)=> { if(req.url.startsWith('/api/') && !['/api/dev/accounts','/api/auth/dev-session','/api/auth/discord/start','/api/auth/discord/callback','/api/auth/complete'].includes(req.url.split('?')[0])) await auth(req,reply); });
+  registerAI(app,{enabled:options.localOnly?false:undefined});
   app.get('/api/me',async(req:any)=>req.user);
   app.post('/api/auth/logout',async(req:any)=>{const token=String(req.headers.authorization??'').replace(/^Bearer\s+/i,'');run('DELETE FROM sessions WHERE token_hash=?',hash(token));return {ok:true};});
   app.post('/api/auth/discord/start',async(req,reply)=>{
     reply.header('Cache-Control','no-store');
-    if(req.headers['x-dev-auth']!==options.authKey)return reply.code(403).send({error:'Inicie pelo launcher local.'});
+    if(!options.production && req.headers['x-dev-auth']!==options.authKey)return reply.code(403).send({error:'Inicie pelo launcher local.'});
     for(const [key,item] of pending)if(item.expiresAt<=Date.now())pending.delete(key);
     if(!discordClientId)return reply.code(503).send({error:'Login Discord ainda não foi configurado no ambiente.'});
     for(const [key,flow] of discordFlows)if(flow.expiresAt<Date.now())discordFlows.delete(key);
@@ -259,6 +298,11 @@ CREATE TABLE IF NOT EXISTS server_reports(id TEXT PRIMARY KEY,server_id TEXT NOT
   app.post('/api/servers/:id/channels/:channelId/threads',async(req:any,reply)=>{const sid=safe(req.params.id,80),cid=safe(req.params.channelId,80),parent=safe(req.body?.messageId,80),name=safe(req.body?.name,80);if(!canViewChannel(cid,req.user.id)||!hasServerPermission(sid,req.user.id,'createThreads',cid))return reply.code(403).send({error:'Sem permissão para criar threads.'});if(!q('SELECT id FROM server_messages WHERE id=? AND channel_id=?',parent,cid).length||name.length<2)return reply.code(400).send({error:'Thread inválida.'});const tid=id();run('INSERT INTO server_threads VALUES(?,?,?,?,?,?,?)',tid,sid,cid,parent,name,req.user.id,new Date().toISOString());audit(sid,req.user.id,'thread.create',tid,{parent});return {id:tid};});
   app.get('/api/servers/:id/channels/:channelId/threads',async(req:any,reply)=>{const sid=safe(req.params.id,80),cid=safe(req.params.channelId,80);if(!canViewChannel(cid,req.user.id)||String(q('SELECT server_id FROM server_channels WHERE id=?',cid)[0]?.server_id)!==sid)return reply.code(403).send({error:'Sem acesso.'});return q('SELECT t.*,u.username AS creatorUsername FROM server_threads t JOIN users u ON u.id=t.created_by WHERE t.channel_id=? ORDER BY t.created_at DESC',cid);});
   app.post('/api/presence',async(req:any)=>{const p=online.get(req.user.id);if(p){p.status=['online','away','busy','invisible'].includes(req.body?.status)?req.body.status:p.status;if('message' in (req.body??{}))p.message=safe(req.body?.message,120);if('game' in (req.body??{}))p.game=safe(req.body?.game,120)||null;const settings=q('SELECT json FROM preferences WHERE user_id=?',req.user.id)[0];let prefs:{showStatus?:boolean;showGame?:boolean}={};try{prefs=settings?JSON.parse(String(settings.json)):{};}catch{}const visible=p.status!=='invisible'&&prefs.showStatus!==false;for(const uid of q('SELECT CASE WHEN a=? THEN b ELSE a END AS id FROM friendships WHERE a=? OR b=?',req.user.id,req.user.id,req.user.id))emitUser(String(uid.id),'presence:changed',{userId:req.user.id,status:visible?p.status:'offline',message:visible?p.message:'',game:visible&&prefs.showGame!==false?p.game:null,activeSince:visible?p.since:null,lastActivity:p.last});}return {ok:true};});
+  const closeSpaces=registerSpaces(app,{q,run,id,member:memberOfServer,can:hasServerPermission,notify,emitUser});
+  const progression=registerProgression(app,{q,run,id,notify,emitUser,now:options.progressNow});
+  registerPlatformCatalog(app,{q,run,steamKey:options.steamKey??process.env.NLAUNCHER_STEAM_WEB_API_KEY,fetcher:options.steamFetcher});
+  const progressTimer=setInterval(()=>{for(const u of online.keys())progression.sync(u);progression.snapshot();},15000);
+  progressTimer.unref();
   const voice=registerVoice(io,{q,valid:sessionUser,blocked,can:hasServerPermission,rank:rolePosition,audit});
   app.addHook('preHandler',async(req,reply)=>{
     const capacity=(req.body as {capacity?:number})?.capacity;
@@ -267,13 +311,16 @@ CREATE TABLE IF NOT EXISTS server_reports(id TEXT PRIMARY KEY,server_id TEXT NOT
   });
   app.addHook('onResponse',async(req,reply)=>{
     if(req.method!=='GET'&&reply.statusCode<300)voice.clean();
+    const actor=(req as typeof req&{user?:User}).user;
+    if(actor&&req.method!=='GET'&&reply.statusCode<300&&!req.url.startsWith('/api/progression'))progression.sync(actor.id);
   });
   io.use((socket,next)=>{const token=String(socket.handshake.auth?.token??'');const user=sessionUser(token);if(!user)return next(new Error('Sessão inválida.'));socket.data.user=user;next();});
   io.on('connection',socket=>{const u=socket.data.user as User;let p=online.get(u.id);if(!p){p={sockets:new Set(),status:'online',message:'',game:null,since:new Date().toISOString(),last:new Date().toISOString()};online.set(u.id,p);}p.sockets.add(socket.id);for(const row of q('SELECT CASE WHEN a=? THEN b ELSE a END AS id FROM friendships WHERE a=? OR b=?',u.id,u.id,u.id))emitUser(String(row.id),'presence:changed',{userId:u.id,...publicPresence(u.id)});socket.on('conversation:join',(cid:string,ack?:(x:unknown)=>void)=>{if(typeof cid!=='string'||!conversationFor(cid,u.id)){ack?.({error:'Sem acesso.'});return;}socket.join(`c:${cid}`);ack?.({ok:true});});socket.on('typing',(cid:string,typing:boolean)=>{if(typeof cid!=='string'||typeof typing!=='boolean'||!conversationFor(cid,u.id))return;socket.to(`c:${cid}`).emit('conversation:typing',{conversationId:cid,userId:u.id,typing});});socket.on('server:channel:join',(sid:string,cid:string,ack?:(x:unknown)=>void)=>{if(typeof sid!=='string'||typeof cid!=='string'||String(q('SELECT server_id FROM server_channels WHERE id=?',cid)[0]?.server_id)!==sid||!canViewChannel(cid,u.id)){ack?.({error:'Canal privado ou sem acesso.'});return;}socket.join(`server-channel:${cid}`);ack?.({ok:true});});socket.on('server:channel:typing',(sid:string,cid:string,typing:boolean)=>{if(typeof sid!=='string'||typeof cid!=='string'||typeof typing!=='boolean'||String(q('SELECT server_id FROM server_channels WHERE id=?',cid)[0]?.server_id)!==sid||!hasServerPermission(sid,u.id,'sendMessages',cid))return;emitChannel(cid,'server:typing',{serverId:sid,channelId:cid,userId:u.id,typing});});socket.on('disconnect',()=>{p?.sockets.delete(socket.id);if(p&&!p.sockets.size){p.last=new Date().toISOString();for(const row of q('SELECT CASE WHEN a=? THEN b ELSE a END AS id FROM friendships WHERE a=? OR b=?',u.id,u.id,u.id))emitUser(String(row.id),'presence:changed',{userId:u.id,status:'offline',lastActivity:p.last});online.delete(u.id);}});});
-  return { app, io, db, async listen(port=options.port??4317,host=options.host??'127.0.0.1'){return app.listen({port,host});},async close(){voice.close();io.disconnectSockets(true);await app.close();}, userOf, q, run };
+  return { app, io, db, async listen(port=options.port??4317,host=options.host??'127.0.0.1'){if(options.localOnly&&host!=='127.0.0.1')throw new Error('O serviço local exige loopback.');return app.listen({port,host});},async close(){clearInterval(progressTimer);progression.close();closeSpaces();voice.close();io.disconnectSockets(true);await app.close();}, userOf, q, run };
 }
 
 if (process.argv[1]?.replace(/\\/g,'/').endsWith('/server.ts')) {
  const key=process.env.NLAUNCHER_DEV_AUTH_KEY??'';const dbPath=process.env.NLAUNCHER_SOCIAL_DB??path.resolve('data/social.sqlite');
- void createSocialServer({authKey:key,databasePath:dbPath,attachmentDir:path.resolve('data/attachments'),port:Number(process.env.NLAUNCHER_API_PORT??4317)}).then(s=>s.listen()).then(()=>console.log(`NLauncher Social API listening on 127.0.0.1:${process.env.NLAUNCHER_API_PORT??4317}`)).catch(e=>{console.error(e);process.exitCode=1;});
+ const production=process.env.NLAUNCHER_MODE==='production';
+ void createSocialServer({authKey:key,production,databasePath:production?process.env.NLAUNCHER_SOCIAL_DB:dbPath,attachmentDir:process.env.NLAUNCHER_ATTACHMENT_DIR??path.resolve('data/attachments'),port:Number(process.env.NLAUNCHER_API_PORT??4317)}).then(s=>s.listen(undefined,process.env.NLAUNCHER_API_HOST??'127.0.0.1')).then(()=>console.log('NLauncher Social API iniciada.')).catch(()=>{console.error('Falha ao iniciar a API social. Verifique a configuração e o banco.');process.exitCode=1;});
 }

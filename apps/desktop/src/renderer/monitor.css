@@ -15,3 +15,12 @@
 @media(max-width:1100px){.overlay-main{inset:92px 22px 100px}.overlay-home-layout{grid-template-columns:minmax(230px,.9fr) minmax(260px,1.1fr);height:auto;max-height:100%;overflow:auto}.overlay-friend-panel{grid-column:1/-1}.overlay-friend-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:160px}.overlay-dock>button{width:82px}}
 @media(max-width:700px){.overlay-topbar{left:16px;right:16px;top:12px}.overlay-time strong{font-size:19px}.overlay-time span{max-width:210px}.overlay-main{inset:80px 12px 92px}.overlay-home-layout{display:flex;flex-direction:column}.overlay-home-layout>.overlay-panel{min-height:250px}.overlay-dock{bottom:10px;max-width:calc(100vw - 12px);gap:3px;padding:4px;overflow-x:auto}.overlay-dock>button{width:56px;height:50px;flex:0 0 56px}.overlay-dock>button span{font-size:8px}.overlay-capture-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overlay-music-panel{display:block}.overlay-music-icon{margin-bottom:15px}}
 .dock-top-left .overlay-dock{top:22px;bottom:auto;left:24px;transform:none}.dock-top-right .overlay-dock{top:22px;bottom:auto;left:auto;right:24px;transform:none}.dock-bottom-left .overlay-dock{left:24px;transform:none}.dock-bottom-right .overlay-dock{left:auto;right:24px;transform:none}
+
+/* Conversas permanecem dentro da janela independente do overlay. */
+.overlay-chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;min-height:280px}
+.overlay-chat-messages{overflow:auto;max-height:45vh;display:grid;align-content:start;gap:8px}
+.overlay-chat-messages article{padding:10px;background:#272a32;border-radius:4px}
+.overlay-chat-messages p{margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.overlay-chat-messages time{color:#aaa;font-size:11px}
+.overlay-chat form{display:flex;gap:8px}
+.overlay-chat input{flex:1;min-width:0;background:#252831;color:white;border:1px solid #46434e;border-radius:5px;padding:9px}

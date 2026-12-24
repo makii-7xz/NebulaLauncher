@@ -1,0 +1,11 @@
+FROM node:22-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ pkg-config && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY apps/api ./apps/api
+COPY packages/shared ./packages/shared
+RUN mkdir -p /data && chown node:node /data
+USER node
+CMD ["npm", "run", "start:api"]

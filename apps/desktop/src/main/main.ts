@@ -1,38 +1,78 @@
 import { artwork, steamPath, discover, type Installation } from './discovery';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, clipboard, dialog, ipcMain, desktopCapturer, globalShortcut, Menu, nativeImage, net, protocol, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, desktopCapturer, globalShortcut, Menu, nativeImage, net, protocol, screen, shell, utilityProcess } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import initSqlJs, { type Database as SqlDatabase } from 'sql.js';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Game, Profile, RuntimePrefs, Settings } from '../../../../packages/shared/src/index';
 import { ProfileService } from './profile-service';
-import { SocialService } from './social-service';
+import { AIConversationService } from './ai-conversation-service';
+import { SocialService, setLocalServiceAvailable } from './social-service';
 import { MonitorService } from './monitor-service';
 import { CaptureService } from './capture-service';
+import { updateMustWait } from './update-policy';
+import { verifyDownloadedUpdate } from './update-verification';
+import { openDatabaseFile, writeDatabaseFile, migrateDatabase } from '../../../../packages/shared/src/database-file';
 
 protocol.registerSchemesAsPrivileged([{scheme:'nebula-media',privileges:{standard:true,secure:true}}]);
 const here = __dirname;
+const instance=process.argv.find(a=>a.startsWith('--nebula-instance='))?.slice('--nebula-instance='.length);
+if(instance&&/^[a-z0-9_-]{1,32}$/i.test(instance))app.setPath('userData',path.join(app.getPath('appData'),`Nebula Launcher ${instance}`));
 const hasSingleInstanceLock=app.isPackaged?app.requestSingleInstanceLock():true;
 if(!hasSingleInstanceLock)app.quit();
 let win: BrowserWindow;
 let db: SqlDatabase;
 let databasePath = '';
 let profileService: ProfileService;
+let aiService: AIConversationService;
 let socialService: SocialService;
 let currentGame: string | null = null;
 let currentGameSince=0;
 let overlayWin:BrowserWindow|undefined;
-let overlayStage=0;
 let monitorService:MonitorService;
 let captureService:CaptureService;
+declare const __NEBULA_API_URL__:string;
+declare const __NEBULA_LOCAL_DISCORD_ID__:string;
+let localSocial:Electron.UtilityProcess|undefined;
+async function startLocalSocial(){
+  if(!app.isPackaged||__NEBULA_API_URL__)return;
+  setLocalServiceAvailable(false);
+  try{
+    const child=localSocial=utilityProcess.fork(path.join(here,'../services/local-service.cjs'),[
+      app.getPath('userData'),__NEBULA_LOCAL_DISCORD_ID__,path.join(process.resourcesPath,'app.asar.unpacked/node_modules/sql.js/dist/sql-wasm.wasm')
+    ],{serviceName:'Nebula Social Local',stdio:'pipe'});
+    child.stdout?.resume();child.stderr?.resume();
+    await new Promise<void>((resolve,reject)=>{
+      const timeout=setTimeout(()=>reject(Error('Tempo esgotado ao iniciar o serviço social local.')),20000);
+      child.on('message',(message:{type?:string})=>{if(message.type==='ready'){clearTimeout(timeout);setLocalServiceAvailable(true);resolve();}else if(message.type==='failed'){clearTimeout(timeout);reject(Error('Falha ao iniciar o serviço social local.'));}});
+      child.once('exit',()=>{clearTimeout(timeout);setLocalServiceAvailable(false);reject(Error('Serviço social local encerrado.'));});
+    });
+  }catch(error){localSocial?.kill();localSocial=undefined;logFailure('local-social-start',error);}
+}
 let updateDownloaded=false;
 let lastUpdateCheck=0;
+let downloadedVersion:string|undefined;
+let installTimer:NodeJS.Timeout|undefined;
+let idleSince=0;
+let installing=false;
+let updateCheck:Promise<void>|undefined;
+const activeVoice=new Set<string>();
+const appIcon=()=>app.isPackaged?path.join(here,'../renderer/brand/nebula.png'):path.join(process.cwd(),'apps/desktop/public/brand/nebula.png');
+function logFailure(code:string,error:unknown){
+  const kind=error instanceof Error?error.name:'UnknownError';
+  console.error(JSON.stringify({component:'nebula',code,kind,at:new Date().toISOString()}));
+}
 const runtimeDefaults:RuntimePrefs={refreshMs:2000,overlayHotkey:'Shift+Tab',overlayMode:'complete',overlayOpacity:92,overlayPosition:'top-right',cpuAlert:90,memoryAlert:90};
 const validId = (id: unknown): id is number => Number.isInteger(id) && Number(id) > 0;
 
-function persistDatabase() { if (db && databasePath) require('node:fs').writeFileSync(databasePath, Buffer.from(db.export())); }
+function persistDatabase() {
+  if (!db || !databasePath) return;
+  const bytes = db.export();
+  db.run('PRAGMA foreign_keys=ON');
+  writeDatabaseFile(databasePath, bytes);
+}
 function prepare(sql: string) {
   return {
     all: (...args: unknown[]) => { const statement = db.prepare(sql); statement.bind(args as (string | number | null | Uint8Array)[]); const rows: Record<string, unknown>[] = []; while (statement.step()) rows.push(statement.getAsObject()); statement.free(); return rows; },
@@ -44,17 +84,29 @@ async function initializeDatabase() {
   mkdirSync(app.getPath("userData"),{recursive:true});
   databasePath = path.join(app.getPath('userData'), 'nebula.sqlite');
   const SQL = await initSqlJs({ locateFile: () => app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked/node_modules/sql.js/dist/sql-wasm.wasm') : path.join(process.cwd(), 'node_modules/sql.js/dist/sql-wasm.wasm') });
-  const fs = await import('node:fs');
-  db = new SQL.Database(fs.existsSync(databasePath) ? new Uint8Array(fs.readFileSync(databasePath)) : undefined);
+  db = openDatabaseFile(SQL, databasePath);
   db.exec(`CREATE TABLE IF NOT EXISTS ignored_games(source TEXT PRIMARY KEY); CREATE TABLE IF NOT EXISTS games (id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,executable_path TEXT NOT NULL,arguments TEXT NOT NULL DEFAULT '',category TEXT NOT NULL DEFAULT 'Sem categoria',favorite INTEGER NOT NULL DEFAULT 0,cover TEXT,description TEXT NOT NULL DEFAULT '',playtime_seconds INTEGER NOT NULL DEFAULT 0,last_played_at TEXT,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     CREATE TABLE IF NOT EXISTS profile (id INTEGER PRIMARY KEY CHECK(id=1),username TEXT NOT NULL,biography TEXT NOT NULL,avatar TEXT NOT NULL,status TEXT NOT NULL);
     INSERT OR IGNORE INTO profile VALUES (1,'Jogador Nebula','Explorando novos universos.','N','Disponível');
     CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK(id=1),accent TEXT NOT NULL,compact_library INTEGER NOT NULL,notifications INTEGER NOT NULL,minimize_to_tray INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS captures(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,path TEXT NOT NULL,game TEXT,created_at TEXT NOT NULL,favorite INTEGER NOT NULL DEFAULT 0,mime TEXT NOT NULL,size INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS runtime_settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-    INSERT OR IGNORE INTO settings VALUES (1,'#A855F7',0,1,0);`); persistDatabase();
+    INSERT OR IGNORE INTO settings VALUES (1,'#A855F7',0,1,0);`);
+  migrateDatabase(db, 'desktop', [database => {
+    database.run('CREATE INDEX IF NOT EXISTS captures_created_at ON captures(created_at)');
+  }]);
+  persistDatabase();
   profileService = new ProfileService(db, persistDatabase, path.join(app.getPath('userData'), 'profile-media'));
   profileService.initialize();
+  aiService=new AIConversationService(db,persistDatabase,{
+    status:()=>socialService.request('GET','/api/ai/status'),
+    respond:async({messages,section,signal})=>{
+      const result=await socialService.request<{content:string}>('POST','/api/ai/respond',{messages,section,consent:true},signal);
+      return result.content;
+    }
+  });
+  aiService.initialize();
+  persistDatabase();
 }
 
 const assets=new Map<string,string>();
@@ -133,8 +185,29 @@ function trackSteam(id:number,appId:string,title:string){
 }
 function registerIpc() {
   ipcMain.on('updates:check',event=>{if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)return;void checkUpdates(true);});
-  ipcMain.on('updates:install',event=>{if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||!updateDownloaded)return;autoUpdater.quitAndInstall();});
+  ipcMain.on('updates:install',event=>{
+    if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||!updateDownloaded)return;
+    installUpdateWhenIdle(true);
+  });
   const validCaptureSender=(sender:Electron.WebContents)=>sender===win.webContents||sender===overlayWin?.webContents;
+  ipcMain.handle('ai:request',async(event,operation:unknown,args:unknown)=>{
+    if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||typeof operation!=='string'||!Array.isArray(args)||args.length>4)throw Error('Solicitação inválida.');
+    const owner=socialService.currentIdentityId()??profileService.load().userId;
+    switch(operation){
+      case 'preferences':return aiService.preferences(owner);
+      case 'savePreferences':return aiService.savePreferences(owner,args[0]);
+      case 'integration':return aiService.integration();
+      case 'conversations':return aiService.conversations(owner,args[0]);
+      case 'create':return aiService.create(owner);
+      case 'rename':return aiService.rename(owner,args[0],args[1]);
+      case 'delete':return aiService.delete(owner,args[0]);
+      case 'clear':return aiService.clear(owner);
+      case 'messages':return aiService.messages(owner,args[0],args[1]);
+      case 'send':return aiService.send(owner,args[0],args[1],args[2],args[3]);
+      case 'cancel':return aiService.cancel(owner,args[0]);
+      default:throw Error('Operação inválida.');
+    }
+  });
   ipcMain.handle('monitor:snapshot',async(event)=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');return monitorService.snapshot();});
   ipcMain.handle('runtime:get',event=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');
     const rows=prepare('SELECT key,value FROM runtime_settings').all();const values=Object.fromEntries(rows.map(r=>[String(r.key),String(r.value)]));
@@ -149,9 +222,8 @@ function registerIpc() {
     if(overlayWin)positionOverlay();
     return p;
   });
-  ipcMain.on('overlay:close',event=>{if(event.sender===overlayWin?.webContents){overlayWin.close();overlayWin=undefined;overlayStage=0;}});
-  ipcMain.on('overlay:passthrough', (event,value)=>{if(event.sender===overlayWin?.webContents&&typeof value==='boolean'){overlayStage=value?2:1;overlayWin.setIgnoreMouseEvents(value,{forward:true});}});
-  ipcMain.on('overlay:open-page',(event,page)=>{if(event.sender!==overlayWin?.webContents||!['friends','messages','settings'].includes(page as string))return;overlayWin.close();overlayWin=undefined;overlayStage=0;if(win.isMinimized())win.restore();win.show();win.focus();win.webContents.send('overlay:navigate',page);});
+  ipcMain.on('overlay:close',event=>{if(event.sender===overlayWin?.webContents)overlayWin.close();});
+  ipcMain.on('overlay:passthrough', (event,value)=>{if(event.sender===overlayWin?.webContents&&typeof value==='boolean')overlayWin.setIgnoreMouseEvents(value,{forward:true});});
   ipcMain.on('overlay:open-spotify',event=>{if(event.sender===overlayWin?.webContents)void shell.openExternal('https://open.spotify.com');});
   ipcMain.handle('games:session',event=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');return {title:currentGame,since:currentGameSince};});
   ipcMain.handle('capture:list',event=>{if(event.sender!==win.webContents&&event.sender!==overlayWin?.webContents)throw Error('Origem inválida.');return captureService.list();});
@@ -160,19 +232,22 @@ function registerIpc() {
   ipcMain.handle('capture:favorite',(event,id,value)=>{if(!validCaptureSender(event.sender)||typeof id!=='string'||typeof value!=='boolean')throw Error('Favorito inválido.');captureService.favorite(id,value);});
   ipcMain.handle('capture:delete',(event,id)=>{if(!validCaptureSender(event.sender)||typeof id!=='string')throw Error('Pedido inválido.');return captureService.delete(id);});
   ipcMain.handle('capture:open',(event,id)=>{if(!validCaptureSender(event.sender)||typeof id!=='string')throw Error('Pedido inválido.');const file=captureService.pathFor(id);if(!file)throw Error('Captura não encontrada.');return shell.openPath(file);});
-  ipcMain.handle('capture:copy-image',(event,id)=>{if(!validCaptureSender(event.sender)||typeof id!=='string')throw Error('Pedido inválido.');const item=captureService.list().find(x=>x.id===id),file=captureService.pathFor(id);if(item?.kind!=='image'||!file)throw Error('Imagem não encontrada.');clipboard.writeImage(nativeImage.createFromPath(file));});
+  ipcMain.handle('capture:copy-image',async(event,id)=>{if(!validCaptureSender(event.sender)||typeof id!=='string')throw Error('Pedido inválido.');const item=captureService.list().find(x=>x.id===id),file=captureService.pathFor(id);if(item?.kind!=='image'||!file)throw Error('Imagem não encontrada.');const image=nativeImage.createFromPath(file);if(image.isEmpty())throw Error('Imagem inválida.');await clipboard.write([new ClipboardItem({'image/png':new Blob([new Uint8Array(image.toPNG())],{type:'image/png'})})]);});
   ipcMain.handle('capture:folder',event=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');return shell.openPath(path.join(app.getPath('userData'),'Nebula Captures'));});
   ipcMain.handle('capture:record:begin',event=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');return captureService.begin();});
   ipcMain.handle('capture:record:append',(event,id,data)=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');return captureService.append(String(id),String(data));});
   ipcMain.handle('capture:record:finish',(event,id,commit)=>{if(!validCaptureSender(event.sender)||typeof commit!=='boolean')throw Error('Gravação inválida.');return captureService.finish(String(id),commit);});
-  ipcMain.handle('voice:request',(event,d)=>{
+  ipcMain.handle('voice:request',async(event,d)=>{
     if(event.sender!==win.webContents||event.senderFrame!==win.webContents.mainFrame||!d||typeof d!=='object'||typeof d.id!=='string'||!/^[a-f0-9]{24}$/.test(d.id)||!['join','resume','decline','leave','mute','kick','invite','transport','connect','publish','stop','consume','play','unwatch','roster'].includes(d.op)||JSON.stringify(d).length>64000)throw Error('Solicitação de voz inválida.');
-    return socialService.voice(d);
+    const result=await socialService.voice(d);
+    if(d.op==='join'||d.op==='resume')activeVoice.add(d.id);
+    if(d.op==='leave'||d.op==='decline')activeVoice.delete(d.id);
+    return result;
   });
   ipcMain.handle('social:status', () => socialService.status());
   ipcMain.handle('social:accounts', () => socialService.accounts());
   ipcMain.handle('social:login', (_e, userId: unknown) => { if (typeof userId !== 'string') throw new Error('Conta inválida.'); return socialService.login(userId); });
-  ipcMain.handle('social:login-discord', () => socialService.loginDiscord());
+  ipcMain.handle('social:login-discord', async () => {const result=await socialService.loginDiscord();win.webContents.send('social:event',{event:'auth:changed',data:{}});return result;});
   ipcMain.handle('social:cancel-discord', () => socialService.cancelDiscord());
   ipcMain.handle('social:logout', async () => {
     await socialService.logout();
@@ -234,6 +309,7 @@ function registerIpc() {
     if(item&&item.launch===executable&&existsSync(item.folder)){
       try{
         await shell.openExternal(item.launch);
+        if(!win.isDestroyed())win.minimize();
         prepare('UPDATE games SET last_played_at=? WHERE id=?').run(new Date().toISOString(),id);
         if(item.key.startsWith('steam:'))trackSteam(id,item.key.slice(6),item.title);
         return {ok:true};
@@ -246,7 +322,7 @@ function registerIpc() {
       const child = spawn(executable, args, { cwd: path.dirname(executable), windowsHide: false, stdio: 'ignore' });
       return await new Promise<{ ok: boolean; error?: string }>((resolve) => {
         const started = Date.now(); const stamp = new Date().toISOString(); let launched = false;
-        child.once('spawn', () => { launched = true; currentGame = String(game.title); currentGameSince=started;void socialService.setActivity(currentGame); prepare('UPDATE games SET last_played_at=? WHERE id=?').run(stamp, id); resolve({ ok: true }); });
+        child.once('spawn', () => { launched = true; currentGame = String(game.title); currentGameSince=started;void socialService.setActivity(currentGame); prepare('UPDATE games SET last_played_at=? WHERE id=?').run(stamp, id);if(!win.isDestroyed())win.minimize(); resolve({ ok: true }); });
         child.once('error', (error) => resolve({ ok: false, error: `O Windows não conseguiu iniciar este jogo: ${error.message}` }));
         child.once('close', () => { if (launched) { prepare('UPDATE games SET playtime_seconds=playtime_seconds+? WHERE id=?').run(Math.max(0, Math.floor((Date.now() - started) / 1000)), id); if (currentGame === String(game.title)) { currentGame = null;currentGameSince=0; void socialService.setActivity(null); } } });
       });
@@ -273,19 +349,56 @@ function registerIpc() {
   });
 }
 function updateStatus(status:import('../../../../packages/shared/src/index').UpdateStatus){if(!win?.isDestroyed())win.webContents.send('updates:status',status);}
+function hasUpdatePublisher(){
+  try{
+    const config=readFileSync(path.join(process.resourcesPath,'app-update.yml'),'utf8');
+    return /^provider:\s*github\s*$/m.test(config)&&/^owner:\s*makii-7xz\s*$/m.test(config)&&/^repo:\s*NebulaLauncher\s*$/m.test(config);
+  }catch{return false;}
+}
+function installUpdateWhenIdle(now=false){
+  if(!updateDownloaded||installing)return;
+  const busy=updateMustWait({game:!!currentGame||tracking.size>0,recording:captureService.hasActiveRecording(),voice:activeVoice.size>0});
+  if(busy){
+    idleSince=0;
+    updateStatus({state:'deferred',version:downloadedVersion,message:'Atualização pronta. A instalação aguardará o fim do jogo, da gravação ou da chamada.'});
+    return;
+  }
+  if(!idleSince){idleSince=Date.now();updateStatus({state:'downloaded',version:downloadedVersion,message:'O Nebula reiniciará automaticamente em 30 segundos.'});}
+  if(!now&&Date.now()-idleSince<30000)return;
+  installing=true;
+  if(installTimer){clearInterval(installTimer);installTimer=undefined;}
+  updateStatus({state:'installing',version:downloadedVersion,message:'Instalando atualização e reiniciando o Nebula.'});
+  try{autoUpdater.quitAndInstall(true,true);}catch(error){
+    installing=false;logFailure('update-install',error);
+    updateStatus({state:'error',message:'Não foi possível instalar a atualização. Tente novamente.'});
+  }
+}
 async function checkUpdates(manual=false){
   if(!app.isPackaged){if(manual)updateStatus({state:'unconfigured',message:'Atualizações automáticas ficam disponíveis na versão instalada.'});return;}
+  if(!hasUpdatePublisher()){
+    if(manual)updateStatus({state:'unconfigured',message:'O canal de atualizações desta instalação está ausente. Reinstale a versão oficial uma vez.'});
+    return;
+  }
+  if(updateDownloaded){installUpdateWhenIdle();return;}
+  if(updateCheck)return updateCheck;
   const now=Date.now();if(!manual&&now-lastUpdateCheck<4*60*60*1000)return;lastUpdateCheck=now;
-  try{updateStatus({state:'checking'});await autoUpdater.checkForUpdates();}catch(error){updateStatus({state:'error',message:error instanceof Error?error.message:'Falha ao consultar atualizações.'});}
+  updateCheck=(async()=>{try{updateStatus({state:'checking'});await autoUpdater.checkForUpdates();}catch(error){logFailure('update-check',error);updateStatus({state:'error',message:'Não foi possível verificar atualizações. Confira sua conexão e tente novamente.'});}})();
+  try{await updateCheck;}finally{updateCheck=undefined;}
 }
 function configureUpdates(){
-  autoUpdater.autoDownload=true;autoUpdater.autoInstallOnAppQuit=true;autoUpdater.allowPrerelease=false;autoUpdater.disableWebInstaller=true;
+  autoUpdater.autoDownload=true;autoUpdater.autoInstallOnAppQuit=false;autoUpdater.allowPrerelease=false;autoUpdater.disableWebInstaller=true;
   autoUpdater.on('checking-for-update',()=>updateStatus({state:'checking'}));
   autoUpdater.on('update-available',info=>updateStatus({state:'available',version:info.version}));
   autoUpdater.on('update-not-available',info=>updateStatus({state:'not-available',version:info.version}));
   autoUpdater.on('download-progress',progress=>updateStatus({state:'downloading',percent:Math.round(progress.percent)}));
-  autoUpdater.on('update-downloaded',info=>{updateDownloaded=true;updateStatus({state:'downloaded',version:info.version});});
-  autoUpdater.on('error',error=>updateStatus({state:'error',message:error.message}));
+  autoUpdater.on('update-downloaded',info=>{void (async()=>{
+    try{
+      await verifyDownloadedUpdate(info.version,info.downloadedFile);
+      updateDownloaded=true;downloadedVersion=info.version;idleSince=0;installUpdateWhenIdle();
+      if(!installTimer&&!installing)installTimer=setInterval(()=>installUpdateWhenIdle(),5000);
+    }catch(error){logFailure('update-signature',error);updateStatus({state:'error',message:'A atualização não passou na verificação de assinatura. A instalação foi bloqueada.'});}
+  })();});
+  autoUpdater.on('error',error=>{logFailure('updater',error);updateStatus({state:'error',message:'A atualização falhou. Verifique a conexão e tente novamente.'});});
   setTimeout(()=>void checkUpdates(),10000);
   app.on('browser-window-focus',()=>void checkUpdates());
 }
@@ -294,18 +407,24 @@ function createOverlay(){
   overlayWin=new BrowserWindow({width:800,height:600,show:false,frame:false,transparent:true,hasShadow:false,resizable:false,skipTaskbar:true,alwaysOnTop:true,backgroundColor:'#00000000',webPreferences:{preload:path.join(here,'../preload/preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true}});positionOverlay();
   overlayWin.setAlwaysOnTop(true,'screen-saver');overlayWin.setIgnoreMouseEvents(false);
   if(!app.isPackaged)void overlayWin.loadURL('http://localhost:5173/?overlay=1');else void overlayWin.loadFile(path.join(here,'../renderer/index.html'),{query:{overlay:'1'}});
-  overlayWin.once('ready-to-show',()=>overlayWin?.showInactive());overlayWin.on('closed',()=>{overlayWin=undefined;overlayStage=0;});
+  const created=overlayWin;
+  created.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  created.webContents.on('will-navigate',event=>event.preventDefault());
+  created.once('ready-to-show',()=>{if(!created.isDestroyed()){created.show();created.focus();}});
+  created.on('closed',()=>{if(overlayWin===created)overlayWin=undefined;});
 }
 function positionOverlay(){
   if(!overlayWin)return;const d=screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).bounds;overlayWin.setBounds(d);
 }
 function toggleOverlay(){
-  if(!overlayWin){createOverlay();overlayStage=1;return;}
-  if(overlayStage===1){overlayStage=2;overlayWin.setIgnoreMouseEvents(true,{forward:true});return;}
-  overlayWin.close();overlayWin=undefined;overlayStage=0;
+  if(!overlayWin||overlayWin.isDestroyed()){
+    if(win&&!win.isDestroyed()&&win.isFocused())win.minimize();
+    createOverlay();return;
+  }
+  overlayWin.close();
 }
 function createWindow() {
-  win = new BrowserWindow({ width: 1440, height: 920, minWidth: 1040, minHeight: 700, backgroundColor: '#0A0A0F', frame: false, title: 'Nebula Launcher', webPreferences: { preload: path.join(here, '../preload/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  win = new BrowserWindow({ width: 1440, height: 920, minWidth: 1040, minHeight: 700, backgroundColor: '#0A0A0F', frame: false, title: 'Nebula Launcher', icon:appIcon(), webPreferences: { preload: path.join(here, '../preload/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.on('closed',()=>{overlayWin?.close();overlayWin=undefined;if(process.platform!=='darwin')app.quit();});
   win.webContents.on('will-navigate',event=>event.preventDefault());
   win.webContents.session.setDisplayMediaRequestHandler(async(req,done)=>{
@@ -323,13 +442,13 @@ function createWindow() {
       menu.popup({window:owner,callback:()=>setTimeout(()=>{if(!selected)done({});},200)});
     }catch{done({});}
   });
-  if (app.isPackaged) win.webContents.session.webRequest.onHeadersReceived((details, callback) => callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' nebula-media: data:; connect-src 'self'"] } }));
+  if (app.isPackaged) win.webContents.session.webRequest.onHeadersReceived((details, callback) => callback({ responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': ["default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' nebula-media: data: blob:; media-src 'self' nebula-media: blob:; connect-src 'self'"] } }));
   win.webContents.on('preload-error', (_event, preloadPath, error) => console.error('Nebula preload error', preloadPath, error));
   win.webContents.on('render-process-gone', (_event, details) => console.error('Nebula renderer exited', details));
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   if (!app.isPackaged) void win.loadURL('http://localhost:5173'); else void win.loadFile(path.join(here, '../renderer/index.html'));
 }
-app.whenReady().then(async () => { const instance=process.argv.find(a=>a.startsWith('--nebula-instance='))?.slice('--nebula-instance='.length); if(instance&&/^[a-z0-9_-]{1,32}$/i.test(instance))app.setPath('userData',path.join(app.getPath('appData'),`Nebula Launcher ${instance}`)); await initializeDatabase(); monitorService=new MonitorService();captureService=new CaptureService(app.getPath('userData'),{all:(sql,...args)=>prepare(sql).all(...args),run:(sql,...args)=>prepare(sql).run(...args)},()=>currentGame);await captureService.initialize();socialService=new SocialService(()=>win); serveMedia(); registerIpc(); createWindow();configureUpdates();const p=Object.fromEntries(prepare('SELECT key,value FROM runtime_settings').all().map(r=>[String(r.key),String(r.value)]));const key=p.overlayHotkey||runtimeDefaults.overlayHotkey;if(!globalShortcut.register(key,toggleOverlay))console.warn('Atalho global do overlay indisponível:',key); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); }); });
+app.whenReady().then(async () => { await initializeDatabase(); monitorService=new MonitorService();captureService=new CaptureService(app.getPath('userData'),{all:(sql,...args)=>prepare(sql).all(...args),run:(sql,...args)=>prepare(sql).run(...args)},()=>currentGame);await captureService.initialize();await startLocalSocial();socialService=new SocialService(()=>win); serveMedia(); registerIpc(); createWindow();configureUpdates();const p=Object.fromEntries(prepare('SELECT key,value FROM runtime_settings').all().map(r=>[String(r.key),String(r.value)]));const key=p.overlayHotkey||runtimeDefaults.overlayHotkey;if(!globalShortcut.register(key,toggleOverlay))console.warn('Atalho global do overlay indisponível:',key); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); }); }).catch(error=>{logFailure('startup',error);dialog.showErrorBox('Nebula Launcher','Nao foi possivel iniciar o aplicativo. Seus dados foram preservados. Consulte a documentacao de recuperacao.');app.quit();});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('will-quit',()=>{globalShortcut.unregisterAll();void captureService?.close();});
+app.on('will-quit',()=>{if(installTimer)clearInterval(installTimer);globalShortcut.unregisterAll();localSocial?.kill();void captureService?.close();});
 ipcMain.on('window:minimize', () => win?.minimize()); ipcMain.on('window:maximize', () => win && (win.isMaximized() ? win.unmaximize() : win.maximize())); ipcMain.on('window:close', () => win?.close());

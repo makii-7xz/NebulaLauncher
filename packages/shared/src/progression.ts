@@ -1,0 +1,12 @@
+export type ProgressCategory='social'|'library'|'activity'|'community'|'event'|'exploration'|'progression'|'special';
+export type Rarity='common'|'rare'|'epic'|'legendary';
+export type ProgressEvent={id:string;kind:string;xp:number;label:string;occurredAt:string};
+export type AchievementView={id:string;name:string;description:string;category:ProgressCategory;rarity:Rarity;hidden:boolean;progress:number;goal:number;xp:number;unlockedAt:string|null;favorite:boolean;selected:boolean};
+export type MissionView={id:string;periodId:string;name:string;description:string;type:'daily'|'weekly'|'special'|'permanent';progress:number;goal:number;xp:number;startsAt:string;endsAt:string|null;completedAt:string|null};
+export type CosmeticView={id:string;name:string;description:string;category:'theme'|'frame'|'effect'|'avatar'|'banner'|'decoration';colors:string[];requirement:string;ownedAt:string|null;equipped:boolean};
+export type SeasonView={id:string;name:string;description:string;startsAt:string;endsAt:string;rules:string;image?:string};
+export type ProgressionView={totalXp:number;level:number;levelStart:number;nextLevelXp:number;startedAt:string;rankingPublic:boolean;completedMissions:number;events:ProgressEvent[];achievements:AchievementView[];missions:MissionView[];missionHistory:MissionView[];cosmetics:CosmeticView[];seasons:SeasonView[];levelHistory:{level:number;createdAt:string}[]};
+export type RankingRow={userId:string;displayName:string;username:string;position:number;value:number;level:number;xp:number};
+export type RankingPage={rows:RankingRow[];self:RankingRow|null;nextOffset:number|null;history:{date:string;position:number;value:number}[]};
+export type SteamPublicView={steamId:string;name:string;profileUrl:string;avatarUrl:string;games:{appId:number;name:string;minutes:number}[]|null;updatedAt:string};
+export type PlatformStatus={steamAvailable:boolean;steamReference:string|null;epicCloudAvailable:false};

@@ -2,6 +2,19 @@ import { contextBridge, ipcRenderer } from 'electron';
 import type { NebulaApi } from '../../../../packages/shared/src/index';
 
 const api: NebulaApi = {
+  ai:{
+    preferences:()=>ipcRenderer.invoke('ai:request','preferences',[]),
+    savePreferences:value=>ipcRenderer.invoke('ai:request','savePreferences',[value]),
+    integration:()=>ipcRenderer.invoke('ai:request','integration',[]),
+    conversations:offset=>ipcRenderer.invoke('ai:request','conversations',[offset??0]),
+    create:()=>ipcRenderer.invoke('ai:request','create',[]),
+    rename:(id,title)=>ipcRenderer.invoke('ai:request','rename',[id,title]),
+    delete:id=>ipcRenderer.invoke('ai:request','delete',[id]),
+    clear:()=>ipcRenderer.invoke('ai:request','clear',[]),
+    messages:(id,offset)=>ipcRenderer.invoke('ai:request','messages',[id,offset??0]),
+    send:(id,text,section,consent)=>ipcRenderer.invoke('ai:request','send',[id,text,section,consent]),
+    cancel:id=>ipcRenderer.invoke('ai:request','cancel',[id]),
+  },
   games: {
     cover: id => ipcRenderer.invoke('games:cover',id),
     scan: () => ipcRenderer.invoke('games:scan'),
@@ -17,7 +30,7 @@ const api: NebulaApi = {
   monitor:{snapshot:()=>ipcRenderer.invoke('monitor:snapshot')},
   runtime:{get:()=>ipcRenderer.invoke('runtime:get'),save:value=>ipcRenderer.invoke('runtime:save',value)},
   capture:{list:()=>ipcRenderer.invoke('capture:list'),saveImage:data=>ipcRenderer.invoke('capture:save-image',data),rename:(id,title)=>ipcRenderer.invoke('capture:rename',id,title),favorite:(id,value)=>ipcRenderer.invoke('capture:favorite',id,value),delete:id=>ipcRenderer.invoke('capture:delete',id),open:id=>ipcRenderer.invoke('capture:open',id),copyImage:id=>ipcRenderer.invoke('capture:copy-image',id),folder:()=>ipcRenderer.invoke('capture:folder'),beginRecord:()=>ipcRenderer.invoke('capture:record:begin'),appendRecord:(id,data)=>ipcRenderer.invoke('capture:record:append',id,data),finishRecord:(id,commit)=>ipcRenderer.invoke('capture:record:finish',id,commit)},
-  overlay:{close:()=>ipcRenderer.send('overlay:close'),passthrough:value=>ipcRenderer.send('overlay:passthrough',value),openPage:page=>ipcRenderer.send('overlay:open-page',page),onNavigate:callback=>{const listener=(_event:Electron.IpcRendererEvent,page:'friends'|'messages'|'settings')=>callback(page);ipcRenderer.on('overlay:navigate',listener);return()=>ipcRenderer.removeListener('overlay:navigate',listener);},openSpotify:()=>ipcRenderer.send('overlay:open-spotify')},
+  overlay:{close:()=>ipcRenderer.send('overlay:close'),passthrough:value=>ipcRenderer.send('overlay:passthrough',value),openSpotify:()=>ipcRenderer.send('overlay:open-spotify')},
   voice:{request:data=>ipcRenderer.invoke('voice:request',data)},
   social: {
     status: () => ipcRenderer.invoke('social:status'), accounts: () => ipcRenderer.invoke('social:accounts'), login: (userId) => ipcRenderer.invoke('social:login', userId), cancelDiscord:()=>ipcRenderer.invoke('social:cancel-discord'), loginDiscord: () => ipcRenderer.invoke('social:login-discord'), logout: () => ipcRenderer.invoke('social:logout'),

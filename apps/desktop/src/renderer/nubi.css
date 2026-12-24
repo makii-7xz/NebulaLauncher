@@ -1,0 +1,44 @@
+.nubi-anchor{position:relative;display:flex;align-items:center;-webkit-app-region:no-drag;z-index:20;margin-right:9px}
+.titlebar:has(.nubi-anchor){justify-content:flex-start}
+.titlebar:has(.nubi-anchor) .breadcrumbs{flex:1}
+.nubi-trigger{display:flex;align-items:center;gap:3px;padding:0 6px 0 0;border:0;background:transparent;color:#c7b7e2;font-size:11px}
+.nubi-face{width:43px;height:43px;overflow:visible;flex-shrink:0}
+.nubi-trigger:hover .nubi-face{filter:drop-shadow(0 0 5px #a855f766)}
+.nubi-motion .nubi-eyes{transform-origin:60px 48px;animation:nubi-blink 8s infinite}
+.nubi-motion .nubi-body{transform-origin:60px 65px;animation:nubi-float 5s ease-in-out infinite}
+.nubi-motion.nubi-thinking .nubi-eyes,.nubi-motion.nubi-loading .nubi-eyes{animation:nubi-think 1.6s ease-in-out infinite}
+.nubi-curious .nubi-eyes{transform:translateX(2px)}
+.nubi-sleepy .nubi-eyes{opacity:.65}
+.nubi-excited .nubi-body{animation-duration:1.2s}
+@keyframes nubi-blink{0%,91%,96%,100%{transform:scaleY(1)}93%,95%{transform:scaleY(.08)}}
+@keyframes nubi-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
+@keyframes nubi-think{0%,100%{transform:translateX(-2px)}50%{transform:translateX(2px)}}
+.nubi-panel,.nubi-menu,.nubi-tip{-webkit-app-region:no-drag;background:#181422;border:1px solid #49345c;color:#f2eafa;box-shadow:0 14px 45px #0008}
+.nubi-panel{position:fixed;z-index:100;top:49px;left:clamp(15px,17vw,245px);width:min(430px,calc(100vw - 32px));height:min(580px,calc(100vh - 68px));display:flex;flex-direction:column;border-radius:12px;overflow:hidden;font-size:13px}
+.nubi-panel header{display:flex;align-items:center;gap:5px;padding:8px 10px;border-bottom:1px solid #392a48;background:#21182e}
+.nubi-panel header .nubi-face{width:42px;height:42px}
+.nubi-panel header>div{display:grid;gap:2px;flex:1;min-width:0}
+.nubi-panel header strong{font-size:16px}.nubi-panel small,.nubi-panel header small{color:#b6a4c9;font-size:11px}
+.nubi-panel button,.nubi-menu button,.nubi-tip button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #49365b;background:#292033;border-radius:6px;padding:6px;color:#e1d2f1}
+.nubi-panel button:hover,.nubi-menu button:hover{background:#39274b}
+.nubi-panel button:disabled{opacity:.5;cursor:default}
+.nubi-messages,.nubi-history,.nubi-config{flex:1;min-height:0;overflow:auto;padding:13px;scrollbar-width:thin}
+.nubi-welcome{display:grid;gap:7px;padding:16px;border:1px solid #392b46;border-radius:9px;background:#20182b;color:#c9b7dc}
+.nubi-welcome strong{color:#f1e6ff;font-size:16px}
+.nubi-message,.nubi-results article{margin:10px 0;padding:10px 12px;border:1px solid #392b46;border-radius:8px;background:#21192c;overflow-wrap:anywhere}
+.nubi-message.user{margin-left:22px;background:#302044}.nubi-message p,.nubi-results p{white-space:pre-wrap;line-height:1.45;margin:5px 0}
+.nubi-message button{padding:3px;border:0;background:transparent}
+.nubi-results>small{letter-spacing:.08em}.nubi-results article{background:#1b1623}
+.nubi-compose{padding:10px;border-top:1px solid #392a48;display:grid;gap:7px}
+.nubi-compose textarea,.nubi-panel input:not([type=checkbox]),.nubi-panel select{background:#100d17;color:#f4edff;border:1px solid #49365b;border-radius:6px;padding:8px}
+.nubi-compose textarea{min-height:65px;resize:vertical;width:100%}.nubi-compose>div{display:flex;justify-content:flex-end}
+.nubi-compose label{font-size:11px;color:#c2afd4;display:flex;align-items:center;gap:6px}
+.nubi-panel input[type=checkbox]{accent-color:#a855f7}
+.nubi-config label{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid #362940}
+.nubi-config p,.nubi-history p{color:#b6a4c9;line-height:1.5;font-size:12px}
+.nubi-config>button{margin:4px}.nubi-history>div,.nubi-history form{display:flex;gap:5px;margin:7px 0}
+.nubi-history>div>button:first-child{flex:1;justify-content:flex-start;overflow:hidden;text-overflow:ellipsis}
+.nubi-error{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;background:#44202c;color:#ffbfcd}
+.nubi-menu,.nubi-tip{position:absolute;top:43px;left:0;border-radius:8px;padding:7px;display:grid;gap:5px;min-width:150px}
+.nubi-tip{width:225px;display:flex;align-items:center;font-size:12px}.nubi-processing{color:#c4a2ef}
+@media(prefers-reduced-motion:reduce){.nubi-motion .nubi-eyes,.nubi-motion .nubi-body{animation:none!important}}

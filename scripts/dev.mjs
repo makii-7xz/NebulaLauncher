@@ -6,11 +6,13 @@ import path from 'node:path';
 import process from 'node:process';
 const root=process.cwd(),key=randomBytes(32).toString('base64url'),children=[];
 const localEnv={};if(existsSync('.env'))for(const line of readFileSync('.env','utf8').split(/\r?\n/)){const match=line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(match)localEnv[match[1]]=match[2].replace(/^(["'])(.*)\1$/,'$2');}
+const aiKeys=['GEMINI_API_KEY','NLAUNCHER_GEMINI_ENABLED','NLAUNCHER_GEMINI_MODEL'];
+const aiEnv=Object.fromEntries(aiKeys.filter(k=>process.env[k]!==undefined||localEnv[k]!==undefined).map(k=>[k,process.env[k]??localEnv[k]]));
+for(const k of aiKeys){delete localEnv[k];delete process.env[k];}
 const node=(script,args=[],env={})=>spawn(process.execPath,[script,...args],{cwd:root,stdio:'inherit',env:Object.fromEntries(Object.entries({...process.env,...env}).filter(([k])=>script.includes('tsx')||!k.startsWith('TURN_')&&!k.endsWith('_SECRET'))),windowsHide:true});
 try {
- execFileSync(process.execPath,['node_modules/esbuild/bin/esbuild','apps/desktop/src/main/main.ts','--bundle','--platform=node','--format=cjs','--external:electron','--external:sql.js','--outfile=apps/desktop/dist/main/main.cjs'],{cwd:root,stdio:'inherit'});
- execFileSync(process.execPath,['node_modules/esbuild/bin/esbuild','apps/desktop/src/preload/preload.ts','--bundle','--platform=node','--format=cjs','--external:electron','--outfile=apps/desktop/dist/preload/preload.cjs'],{cwd:root,stdio:'inherit'});
- const env={...localEnv,NLAUNCHER_DEV_AUTH_KEY:key};children.push(node('node_modules/tsx/dist/cli.mjs',['apps/api/src/server.ts'],env));
+ execFileSync(process.execPath,['scripts/build-electron.mjs'],{cwd:root,stdio:'inherit'});
+ const env={...localEnv,NLAUNCHER_DEV_AUTH_KEY:key};children.push(node('node_modules/tsx/dist/cli.mjs',['apps/api/src/server.ts'],{...env,...aiEnv}));
  children.push(node('node_modules/vite/bin/vite.js',['--config','apps/desktop/vite.config.ts']));
  await delay(2500);
  const count=process.argv.includes('--multi')?2:1;

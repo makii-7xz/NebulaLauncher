@@ -1,0 +1,5 @@
+FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends coturn ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY turn-entrypoint.sh /usr/local/bin/nebula-turn
+RUN chmod 755 /usr/local/bin/nebula-turn
+ENTRYPOINT ["/usr/local/bin/nebula-turn"]
