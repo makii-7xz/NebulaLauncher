@@ -1,7 +1,7 @@
 import type { AIIntegration } from '../../../../packages/shared/src/nebula-ai';
-export type ProviderRequest = {messages:Array<{role:'user'|'assistant';content:string}>;section:string;signal:AbortSignal};
+export type ProviderRequest = {owner?:string;messages:Array<{role:'user'|'assistant';content:string}>;section:string;signal:AbortSignal};
 export interface AITransport {
-  status():Promise<AIIntegration>;
+  status(owner?:string):Promise<AIIntegration>;
   respond(request:ProviderRequest):Promise<string>;
 }
 export const unavailableAI:AITransport={

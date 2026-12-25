@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Clipboard, History, Plus, RotateCcw, Settings, Sparkles, Square, Trash2, X } from 'lucide-react';
+import { Check, ChevronDown, Clipboard, History, MoreHorizontal, Plus, RotateCcw, Settings, Sparkles, Square, Trash2, X } from 'lucide-react';
 import { defaultNubiPreferences, type AIConversation, type AIIntegration, type AIMessage, type KnowledgeEntry, type NubiExpression, type NubiPreferences } from '../../../../packages/shared/src/nebula-ai';
 import './nubi.css';
 
@@ -40,7 +40,7 @@ export function NubiFace({expression='idle',animated=true}:{expression?:NubiExpr
   </svg>;
 }
 
-export default function Nubi({section}:{section:string}){
+export default function Nubi({section,dock=true}:{section:string;dock?:boolean}){
   const [prefs,setPrefs]=useState<NubiPreferences>(defaultNubiPreferences);
   const [integration,setIntegration]=useState<AIIntegration>({state:'unconfigured',provider:null,model:null});
   const [open,setOpen]=useState(false),[menu,setMenu]=useState(false),[config,setConfig]=useState(false),[history,setHistory]=useState(false);
@@ -49,22 +49,41 @@ export default function Nubi({section}:{section:string}){
   const [messages,setMessages]=useState<AIMessage[]>([]),[matches,setMatches]=useState<KnowledgeEntry[]>([]);
   const [input,setInput]=useState(''),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [rename,setRename]=useState(''),[renaming,setRenaming]=useState(false);
+  const [personalKey,setPersonalKey]=useState(''),[keyBusy,setKeyBusy]=useState(false),[keyNotice,setKeyNotice]=useState('');
   const [hidden,setHidden]=useState(false);
+  const [closing,setClosing]=useState(false);
+  const closeTimer=useRef<number|undefined>(undefined);
+  const closePanel=()=>{
+    if(closeTimer.current!==undefined)return;
+    if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){setOpen(false);return;}
+    setClosing(true);closeTimer.current=window.setTimeout(()=>{setOpen(false);setClosing(false);closeTimer.current=undefined;},120);
+  };
+  useEffect(()=>()=>{if(closeTimer.current!==undefined)window.clearTimeout(closeTimer.current);},[]);
   const seen=useRef(new Set<string>()),end=useRef<HTMLDivElement>(null),active=useRef<string|null>(null),generation=useRef(0);
   const reload=async()=>{setConversations(await window.nebula.ai.conversations());};
-  useEffect(()=>{let live=true;Promise.all([window.nebula.ai.preferences(),window.nebula.ai.integration()]).then(([p,i])=>{if(live){setPrefs(p);setIntegration(i);setExpression('happy');}}).catch(()=>{});return()=>{live=false;};},[]);
+  useEffect(()=>{let live=true;
+    void window.nebula.ai.preferences().then(p=>{if(live){setPrefs(p);setExpression('happy');}}).catch(()=>{});
+    void window.nebula.ai.integration().then(i=>{if(live)setIntegration(i);}).catch(()=>{});
+    return()=>{live=false;};
+  },[]);
   useEffect(()=>{if(expression==='idle'||expression==='thinking'||expression==='loading')return;const t=setTimeout(()=>setExpression('idle'),1800);return()=>clearTimeout(t);},[expression]);
+  useEffect(()=>{if(!open&&!menu)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape'){setMenu(false);closePanel();}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close);},[open,menu]);
   useEffect(()=>{setTip('');if(prefs.enabled&&prefs.visible&&prefs.tips&&tips[section]&&!seen.current.has(section)){seen.current.add(section);setTip(tips[section]);}},[section,prefs.enabled,prefs.visible,prefs.tips]);
   useEffect(()=>{const handler=()=>{setHidden(false);setOpen(true);setConfig(true);setMenu(false);void reload().catch(e=>setError(String(e.message)));};window.addEventListener('nebula-ai-settings',handler);return()=>window.removeEventListener('nebula-ai-settings',handler);},[]);
   useEffect(()=>window.nebula.social.onEvent(({event})=>{
     if(event!=='auth:changed'&&event!=='auth:logout')return;
-    generation.current++;setOpen(false);setSelected(null);setMessages([]);setMatches([]);setConversations([]);setInput('');setConsent(false);setBusy(false);setError('');setHidden(false);seen.current.clear();
+    generation.current++;setOpen(false);setSelected(null);setMessages([]);setMatches([]);setConversations([]);setInput('');setPersonalKey('');setKeyNotice('');setConsent(false);setBusy(false);setError('');setHidden(false);seen.current.clear();
     void window.nebula.ai.preferences().then(setPrefs).catch(()=>{});
     void window.nebula.ai.integration().then(setIntegration).catch(()=>setIntegration({state:'unconfigured',provider:null,model:null}));
   }),[]);
   useEffect(()=>{end.current?.scrollIntoView({block:'nearest'});},[messages,matches,busy]);
-  const save=async(p:NubiPreferences)=>{try{setPrefs(await window.nebula.ai.savePreferences(p));setError('');}catch(e){setError(String((e as Error).message));}};
+  const save=async(p:NubiPreferences)=>{try{setPrefs(await window.nebula.ai.savePreferences(p));window.dispatchEvent(new Event('nebula-nubi-preferences'));setError('');}catch(e){setError(String((e as Error).message));}};
   const show=()=>{setMenu(false);setOpen(true);setExpression('happy');setConfig(false);setTip('');void reload().catch(e=>setError(String(e.message)));};
+  useEffect(()=>{
+    const openPanel=()=>{setHidden(false);show();};
+    window.addEventListener('nebula-nubi-open',openPanel);
+    return()=>window.removeEventListener('nebula-nubi-open',openPanel);
+  });
   const select=async(id:string)=>{try{setMessages(await window.nebula.ai.messages(id));setSelected(id);setMatches([]);setHistory(false);setConfig(false);setError('');}catch(e){setError(String((e as Error).message));}};
   const create=async()=>{try{const c=await window.nebula.ai.create();setSelected(c.id);setMessages([]);setMatches([]);setHistory(false);setConfig(false);setInput('');await reload();}catch(e){setError(String((e as Error).message));}};
   const send=async()=>{if(!input.trim()||busy)return;const text=input.trim(),version=generation.current;setError('');setBusy(true);setExpression('thinking');
@@ -76,21 +95,31 @@ export default function Nubi({section}:{section:string}){
     }catch(e){if(version===generation.current){setError(String((e as Error).message));setExpression('error');}}finally{if(version===generation.current){active.current=null;setBusy(false);}}};
   const remove=async(id:string)=>{if(!window.confirm('Excluir esta conversa e suas mensagens?'))return;try{await window.nebula.ai.delete(id);if(selected===id){setSelected(null);setMessages([]);setMatches([]);}await reload();}catch(e){setError(String((e as Error).message));}};
   const copy=async(text:string)=>{try{await navigator.clipboard.writeText(text);}catch{setError('Não foi possível copiar.');}};
+  const configureKey=async(remove=false)=>{
+    setKeyBusy(true);setKeyNotice('');setError('');
+    try{setIntegration(await window.nebula.ai.configurePersonalKey(remove?null:personalKey));setKeyNotice(remove?'Chave pessoal removida.':'Chave protegida neste dispositivo.');setConsent(false);}
+    catch(e){setError((e as Error).message);}
+    finally{setPersonalKey('');setKeyBusy(false);}
+  };
   return <>
-    {prefs.enabled&&prefs.visible&&!hidden&&<div className="nubi-anchor">
-      <button className="nubi-trigger" title="Abrir NebulaIA" aria-label="Abrir NebulaIA" onContextMenu={e=>{e.preventDefault();setMenu(!menu);}} onClick={()=>{if(prefs.opening==='menu')setMenu(!menu);else if(open)setOpen(false);else show();}} onMouseEnter={()=>setExpression('curious')}>
-        <NubiFace expression={expression} animated={prefs.animations&&!prefs.reducedMotion}/><span>Nubi</span>
+    {dock&&prefs.enabled&&prefs.visible&&!hidden&&<div className="nubi-anchor">
+      <button className="nubi-trigger" title="Abrir NebulaIA" aria-label="Abrir NebulaIA" aria-expanded={open} onContextMenu={e=>{e.preventDefault();setMenu(!menu);}} onClick={()=>{if(prefs.opening==='menu')setMenu(!menu);else if(open)closePanel();else show();}} onMouseEnter={()=>setExpression('curious')}>
+        <NubiFace expression={expression} animated={prefs.animations&&!prefs.reducedMotion}/><span><strong>Nubi</strong><small>Assistente Nebula</small></span>
       </button>
+      <button className="nubi-options" aria-label="Opções do Nubi" aria-expanded={menu} onClick={()=>setMenu(!menu)}><MoreHorizontal size={17}/></button>
       {menu&&<div className="nubi-menu"><button onClick={show}>Abrir conversa</button><button onClick={()=>{setHidden(true);setMenu(false);}}>Ocultar até reiniciar</button><button onClick={()=>{void save({...prefs,visible:false});setMenu(false);}}>Ocultar Nubi</button></div>}
       {tip&&<div className="nubi-tip"><span>{tip}</span><button aria-label="Dispensar dica" onClick={()=>setTip('')}><X size={14}/></button></div>}
     </div>}
-    {open&&<section className="nubi-panel" aria-label="NebulaIA">
+    {!dock&&prefs.enabled&&prefs.visible&&!hidden&&tip&&!open&&<div className="nubi-floating-tip" role="status">
+      <button onClick={show}>{tip}</button><button aria-label="Dispensar dica" onClick={()=>setTip('')}><X size={14}/></button>
+    </div>}
+    {open&&<section className={`nubi-panel${closing?' is-closing':''}`} aria-label="NebulaIA">
       <header><NubiFace expression={expression} animated={prefs.animations&&!prefs.reducedMotion}/><div><strong>NebulaIA</strong><small>{integration.state==='configured'?'Gemini configurado':'Documentação local'}</small></div>
         <button title="Histórico" onClick={()=>{setHistory(!history);setConfig(false);}}><History size={17}/></button>
         <button title="Nova conversa" disabled={busy} onClick={()=>void create()}><Plus size={17}/></button>
         <button title="Configurações" onClick={()=>{setConfig(!config);setHistory(false);}}><Settings size={17}/></button>
-        <button title="Minimizar" onClick={()=>setOpen(false)}><ChevronDown size={17}/></button>
-        <button title="Fechar painel" onClick={()=>{setOpen(false);if(active.current)void window.nebula.ai.cancel(active.current);}}><X size={17}/></button>
+        <button title="Minimizar" onClick={closePanel}><ChevronDown size={17}/></button>
+        <button title="Fechar painel" onClick={()=>{closePanel();if(active.current)void window.nebula.ai.cancel(active.current);}}><X size={17}/></button>
       </header>
       {error&&<div className="nubi-error" role="alert">{error}<button onClick={()=>setError('')} aria-label="Fechar erro"><X size={14}/></button></div>}
       {config?<div className="nubi-config">
@@ -98,6 +127,13 @@ export default function Nubi({section}:{section:string}){
         {([['enabled','Ativar Nubi'],['visible','Exibir mascote'],['animations','Animações'],['reducedMotion','Reduzir movimento'],['tips','Dicas contextuais'],['useContext','Usar seção atual como contexto']] as const).map(([key,label])=><label key={key}><span>{label}</span><input type="checkbox" checked={prefs[key]} onChange={e=>void save({...prefs,[key]:e.target.checked})}/></label>)}
         <label>Ao clicar<select value={prefs.opening} onChange={e=>void save({...prefs,opening:e.target.value as NubiPreferences['opening']})}><option value="panel">Abrir painel</option><option value="menu">Mostrar menu</option></select></label>
         <p>Integração · {integration.provider??'Não configurada'} {integration.model&&' · '+integration.model}</p>
+        <form className="nubi-key-form" onSubmit={e=>{e.preventDefault();void configureKey();}}>
+          <label htmlFor="nubi-personal-key">Chave pessoal do Gemini</label>
+          <input id="nubi-personal-key" type="password" autoComplete="off" value={personalKey} maxLength={200} onChange={e=>setPersonalKey(e.target.value)} placeholder="Insira sua chave"/>
+          <div><button disabled={keyBusy||!personalKey.trim()} type="submit">Guardar chave</button><button disabled={keyBusy} type="button" onClick={()=>void configureKey(true)}>Remover chave</button></div>
+          <small>Protegida pelo Windows nesta conta. Cada envio ao Google exige consentimento. Uma chave pessoal tem prioridade sobre o serviço compartilhado.</small>
+          {keyNotice&&<span role="status">{keyNotice}</span>}
+        </form>
         <p>O histórico fica neste dispositivo, separado por identidade. Ao enviar ao Gemini com consentimento, até 12 mensagens recentes e trechos relevantes da documentação podem ser enviados.</p>
         <button onClick={()=>{if(window.confirm('Apagar todo o histórico desta conta neste dispositivo?'))void window.nebula.ai.clear().then(()=>{setSelected(null);setMessages([]);setMatches([]);return reload();}).catch(e=>setError(String(e.message)));}}><Trash2 size={15}/> Limpar histórico</button>
         <button onClick={()=>void save(defaultNubiPreferences)}><RotateCcw size={15}/> Restaurar preferências</button>

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { io, type Socket } from 'socket.io-client';
 import type { SocialEvent, SocialStatus, SocialUser, SocialMessage } from '../../../../packages/shared/src/index';
 import { socialTransportError } from './social-errors';
+import {sendWindowEvent} from './window-events';
 
 declare const __NEBULA_API_URL__: string;
 let base = app.isPackaged ? (__NEBULA_API_URL__ || 'http://127.0.0.1:4317') : (process.env.NLAUNCHER_API_URL ?? 'http://127.0.0.1:4317');
@@ -23,6 +24,7 @@ for(const route of [
   'GET /api/progression','GET /api/progression/history','PUT /api/progression/preferences','PUT /api/progression/achievements','PUT /api/progression/cosmetics','GET /api/progression/rankings',
   'GET /api/progression/platforms','GET /api/progression/platforms/steam','POST /api/progression/platforms/steam','DELETE /api/progression/platforms/steam'
 ])allowed.add(route);
+for(const route of ['GET /api/federation/invite','GET /api/federation/status','PUT /api/federation/settings','POST /api/federation/connect','POST /api/federation/signal'])allowed.add(route);
 class SessionExpired extends Error {}
 export class SocialService {
   currentIdentityId(){return this.token ? this.user?.id ?? null : null;}
@@ -31,7 +33,7 @@ export class SocialService {
   private file(){return path.join(app.getPath('userData'),'social-session.bin');}
   private load(){try{if(safeStorage.isEncryptionAvailable()){const raw=readFileSync(this.file());const value=JSON.parse(safeStorage.decryptString(raw));this.token=value.token??null;this.user=value.user??null;}}catch{this.token=null;this.user=null;}}
   private save(){if(!safeStorage.isEncryptionAvailable()||!this.token||!this.user)return;mkdirSync(app.getPath('userData'),{recursive:true});writeFileSync(this.file(),safeStorage.encryptString(JSON.stringify({token:this.token,user:this.user})));}
-  async status():Promise<SocialStatus>{let connected=false;if(this.token)try{const user=await this.request<SocialUser>('GET','/api/me');this.user=user;if(!this.socket||(!this.socket.connected&&!this.socket.active))void this.connect();connected=this.socket?.connected??false;}catch(e){if(e instanceof SessionExpired){this.token=null;this.user=null;void this.disconnect();}}return {connected,user:this.user,tokenReady:!!this.token,mode:!base?'unavailable':!app.isPackaged?'development':__NEBULA_API_URL__?'online':'local'};}
+  async status():Promise<SocialStatus>{let connected=false,voiceAvailable:boolean|undefined;if(this.token)try{const user=await this.request<SocialUser>('GET','/api/me');this.user=user;if(!this.socket||(!this.socket.connected&&!this.socket.active))void this.connect();connected=this.socket?.connected??false;try{const r=await fetch(base+'/health',{signal:AbortSignal.timeout(3000),redirect:'error'});if(r.ok){const health=await r.json() as {voice?:boolean};voiceAvailable=health.voice;}}catch{/* Keep the existing session if the health check fails. */}}catch(e){if(e instanceof SessionExpired){this.token=null;this.user=null;void this.disconnect();}}return {connected,voiceAvailable,user:this.user,tokenReady:!!this.token,mode:!base?'unavailable':!app.isPackaged?'development':__NEBULA_API_URL__?'online':'local'};}
   async accounts(){if(app.isPackaged)return [];const res=await fetch(`${base}/api/dev/accounts`,{headers:{'x-dev-auth':key}});if(!res.ok)throw new Error('API social indisponível ou chave de desenvolvimento inválida.');return await res.json() as SocialUser[];}
   private discordAttempt?: AbortController;
   cancelDiscord(){this.discordAttempt?.abort();}
@@ -64,8 +66,8 @@ export class SocialService {
         this.user=data.user;
         this.save();
         void this.connect();
-        this.getWindow()?.focus();
-        this.getWindow()?.webContents.send('social:event',{event:'auth:complete',data:{}});
+        const window=this.getWindow();if(window&&!window.isDestroyed())window.focus();
+        sendWindowEvent(window,'social:event',{event:'auth:complete',data:{}});
         return this.status();
       }
       throw new Error('Login cancelado.');
@@ -84,13 +86,13 @@ export class SocialService {
   async download(conversationId:string,key:string){if(!/^[a-f0-9]{24}\.(png|jpg|jpeg|webp|gif|pdf|txt|zip)$/.test(key))throw new Error('Anexo inválido.');const file=await this.request<{name:string;data:string}>('GET',`/api/conversations/${conversationId}/attachments/${key}`);const picked=await dialog.showSaveDialog(this.getWindow()!,{defaultPath:file.name});if(!picked.canceled&&picked.filePath)writeFileSync(picked.filePath,Buffer.from(file.data,'base64'));}
   async downloadServer(serverId:string,channelId:string,key:string){if(!/^[a-f0-9]{24}\.(png|jpg|jpeg|webp|gif|pdf|txt|zip)$/.test(key))throw new Error('Anexo inválido.');const file=await this.request<{name:string;data:string}>('GET',`/api/servers/${serverId}/channels/${channelId}/attachments/${key}`);const picked=await dialog.showSaveDialog(this.getWindow()!,{defaultPath:file.name});if(!picked.canceled&&picked.filePath)writeFileSync(picked.filePath,Buffer.from(file.data,'base64'));}
   async setActivity(game:string|null){if(this.token)try{await this.request('POST','/api/presence',{game});}catch{}}
-  connect(){if(!this.token)return Promise.resolve(false);if(this.socket?.connected)return Promise.resolve(true);if(this.socket?.active)return Promise.resolve(false);this.socket?.disconnect();return new Promise(resolve=>{this.socket=io(base,{auth:{token:this.token},reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:500});this.socket.on('connect',()=>{resolve(true);this.getWindow()?.webContents.send('social:event',{event:'connection:state',data:{connected:true}} satisfies SocialEvent);});this.socket.on('disconnect',()=>this.getWindow()?.webContents.send('social:event',{event:'connection:state',data:{connected:false}} satisfies SocialEvent));this.socket.on('connect_error',()=>resolve(false));this.socket.onAny((event,data)=>this.getWindow()?.webContents.send('social:event',{event,data} satisfies SocialEvent));});}
+  connect(){if(!this.token)return Promise.resolve(false);if(this.socket?.connected)return Promise.resolve(true);if(this.socket?.active)return Promise.resolve(false);this.socket?.disconnect();return new Promise(resolve=>{this.socket=io(base,{auth:{token:this.token},reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:500});this.socket.on('connect',()=>{resolve(true);sendWindowEvent(this.getWindow(),'social:event',{event:'connection:state',data:{connected:true}} satisfies SocialEvent);});this.socket.on('disconnect',()=>sendWindowEvent(this.getWindow(),'social:event',{event:'connection:state',data:{connected:false}} satisfies SocialEvent));this.socket.on('connect_error',()=>resolve(false));this.socket.onAny((event,data)=>sendWindowEvent(this.getWindow(),'social:event',{event,data} satisfies SocialEvent));});}
   async voice(data:unknown){
     if(!this.socket?.connected)throw Error('Sem conexão com o serviço de voz.');
     const answer=await this.socket.timeout(12000).emitWithAck('voice',data);
     if(answer.error)throw Error(answer.error);
     return answer.ok;
   }
-  async disconnect(){this.socket?.disconnect();this.socket=null;}
+  async disconnect(){const socket=this.socket;this.socket=null;if(socket){socket.removeAllListeners();socket.offAny();socket.disconnect();}}
   socketEvent(event:string,data:unknown){if(!this.socket?.connected||!data||typeof data!=='object')return false;const x=data as Record<string,unknown>;if(event==='typing'){if(typeof x.conversationId!=='string'||typeof x.typing!=='boolean')return false;this.socket.emit('typing',x.conversationId,x.typing);return true;}if(event==='conversation:join'){if(typeof x.conversationId!=='string')return false;this.socket.emit(event,x.conversationId);return true;}if(event==='server:channel:join'){if(typeof x.serverId!=='string'||typeof x.channelId!=='string')return false;this.socket.emit(event,x.serverId,x.channelId);return true;}if(event==='server:channel:typing'){if(typeof x.serverId!=='string'||typeof x.channelId!=='string'||typeof x.typing!=='boolean')return false;this.socket.emit(event,x.serverId,x.channelId,x.typing);return true;}return false;}
 }

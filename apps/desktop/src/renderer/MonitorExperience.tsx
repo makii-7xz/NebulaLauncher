@@ -72,8 +72,8 @@ function CaptureLibrary(){
  </div>;
 }
 
-export default function MonitorExperience(){
- const [tab,setTab]=useState<'monitor'|'captures'>('monitor'),[data,setData]=useState<MonitorSnapshot>(),[history,setHistory]=useState<number[]>([]),[error,fail]=useState(''),[prefs,savePrefs]=useState<RuntimePrefs>();
+export default function MonitorExperience({initialTab='monitor'}:{initialTab?:'monitor'|'captures'}={}){
+ const [tab,setTab]=useState<'monitor'|'captures'>(initialTab),[data,setData]=useState<MonitorSnapshot>(),[history,setHistory]=useState<number[]>([]),[error,fail]=useState(''),[prefs,savePrefs]=useState<RuntimePrefs>();
  useEffect(()=>{let active=true,timer=0;const tick=async()=>{try{const d=await window.nebula.monitor.snapshot();if(!active)return;setData(d);setHistory(h=>[...h.slice(-39),d.cpu.usage??0]);fail('');}catch(e){if(active)fail((e as Error).message);}};void window.nebula.runtime.get().then(p=>{if(active)savePrefs(p);});void tick();const id=window.setInterval(()=>void tick(),prefs?.refreshMs??2000);timer=id;return()=>{active=false;clearInterval(timer);};},[prefs?.refreshMs]);
  const update=async(next:RuntimePrefs)=>{try{const result=await window.nebula.runtime.save(next);savePrefs(result);}catch(e){fail((e as Error).message);}};
  const memory=data?.memory,ram=memory?.total?Math.max(0,Math.min(100,(memory.used??0)/memory.total*100)):null;

@@ -1,10 +1,16 @@
 import Nubi from './Nubi';
+import PageTransition from './PageTransition';
+import Dashboard,{useDashboardData} from './Dashboard';
+import LauncherHeader from './LauncherHeader';
+import {LauncherUtilities,launcherThemes} from './LauncherUtilities';
+import type {LauncherPage} from './dashboard-types';
 import {VoicePanel} from './voice/VoicePanel';
+import {FederatedCall} from './FederatedCall';
 import {AudioSettings} from './voice/AudioSettings';
 import { LibraryFriends,useLibrarySharing } from './LibraryFriends';
-const themes:Record<string,string>={'#A855F7':'Roxo neon','#EF4444':'Vermelho','#17376B':'Azul escuro','#22D3EE':'Ciano','#FFFFFF':'Branco'};
+const themes=launcherThemes;
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowDownToLine, Bell, Check, ChevronRight, CircleHelp, Command, Compass, Gamepad2, Heart, Home, Library, MessageCircle, MoreHorizontal, Orbit, Play, Plus, Search, Settings as SettingsIcon, Shield, Sparkles, Star, Users, X, Minus, Maximize2, UserRound, Monitor, Trophy, Package, Radio, Clock3, Pencil, Save, LoaderCircle } from 'lucide-react';
+import { Activity, ArrowDownToLine, Bell, Check, ChevronRight, CircleHelp, Command, Compass, Gamepad2, Heart, Home, Library, MessageCircle, MoreHorizontal, Orbit, Play, Plus, Search, Settings as SettingsIcon, Shield, Sparkles, Star, Users, X, Minus, Maximize2, UserRound, Monitor, Trophy, Package, Radio, Clock3, Pencil, Save, LoaderCircle, Camera, Palette, Video } from 'lucide-react';
 import type { Game, ProfileDocument, ProfileAssetResult, Settings, UpdateStatus } from '../../../../packages/shared/src/index';
 const ProfileExperience = lazy(() => import('./ProfileExperience'));
 const SocialExperience = lazy(() => import('./SocialExperience'));
@@ -15,13 +21,15 @@ const MonitorExperience = lazy(() => import('./MonitorExperience'));
 const OverlayExperience = lazy(() => import('./MonitorExperience').then(m => ({default: m.OverlayExperience})));
 declare const __NEBULA_VERSION__: string;
 
-type Page = 'home' | 'library' | 'profile' | 'settings' | 'friends' | 'messages' | 'communities' | 'spaces' | 'achievements' | 'mods' | 'monitor';
+type Page = LauncherPage;
 const nav = [
-  { id: 'home', label: 'Início', icon: Home }, { id: 'library', label: 'Biblioteca', icon: Library },
-  { id: 'friends', label: 'Amigos', icon: Users }, { id: 'messages', label: 'Mensagens', icon: MessageCircle },
-  { id: 'communities', label: 'Comunidades', icon: Compass }, { id: 'spaces', label: 'Nebula Spaces', icon: Orbit },
-  { id: 'achievements', label: 'Progressão', icon: Trophy }, { id: 'mods', label: 'Mods', icon: Package }, { id: 'monitor', label: 'Monitor do PC', icon: Monitor },
-];
+  {id:'home',label:'Início',icon:Home},{id:'library',label:'Biblioteca',icon:Library},
+  {id:'friends',label:'Social',icon:Users},{id:'achievements',label:'Conquistas',icon:Trophy},
+  {id:'profile',label:'Perfil',icon:UserRound},{id:'monitor',label:'Monitoramento',icon:Monitor},
+  {id:'captures',label:'Capturas',icon:Camera},{id:'streaming',label:'Streaming',icon:Video},
+  {id:'themes',label:'Temas',icon:Palette},{id:'settings',label:'Configurações',icon:SettingsIcon}
+] as const;
+const socialPages:Page[]=['friends','messages','communities','spaces'];
 const initialProfile: ProfileDocument = { userId:'nebula_preview',username:'Jogador Nebula',displayName:'Jogador Nebula',biography:'Explorando novos universos.',avatarPath:null,bannerPath:null,avatarUrl:null,bannerUrl:null,avatarPosition:50,bannerPosition:50,createdAt:new Date().toISOString(),status:'online',appearance:{primary:'#8B5CF6',secondary:'#21152F',accent:'#C4A0FF',background:'linear',angle:115,intensity:72,opacity:88,avatarBorder:'#C4A0FF',avatarRadius:23,avatarGlow:false,backgroundImagePath:null,backgroundImageUrl:null,backgroundImageOpacity:30},widgets:[],privacy:{isPublic:true,showLibrary:true,showPlaytime:true,showAchievements:true,showStatus:true},nowPlaying:null };
 const time = (seconds: number) => seconds < 60 ? 'Ainda sem sessões' : `${Math.floor(seconds / 3600)} h ${Math.floor(seconds % 3600 / 60)} min`;
 const statusLabel: Record<ProfileDocument['status'], string> = { online:'Online', away:'Ausente', busy:'Ocupado', invisible:'Invisível' };
@@ -33,6 +41,9 @@ function LauncherApp() {
   const [settings, setSettings] = useState<Settings>({ accent: '#A855F7', compactLibrary: false, notifications: true });
   const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [query, setQuery] = useState(''); const [notice, setNotice] = useState(''); const [selected, setSelected] = useState<Game | null>(null);
   const [updateStatus,setUpdateStatus]=useState<UpdateStatus|null>(null);
+  const dashboard=useDashboardData(page==='home');
+  const [socialQuery,setSocialQuery]=useState('');
+  const [conversationTarget,setConversationTarget]=useState<string>();
   const [socialMode,setSocialMode]=useState<string>();
   useEffect(()=>{void window.nebula.social.status().then(s=>setSocialMode(s.mode)).catch(()=>setSocialMode('unavailable'));},[]);
   const [communityTarget,setCommunityTarget]=useState<string|null>(null);
@@ -77,29 +88,35 @@ function LauncherApp() {
   const saveProfile = async (value: ProfileDocument) => { try { const saved=await window.nebula.profile.save(value); setProfile(saved); setNotice('Perfil salvo'); } catch (e) { setError(e instanceof Error ? e.message : 'Falha ao salvar perfil.'); throw e; } };
   const uploadProfileMedia = async (kind:'avatar'|'banner'|'widget'|'profile-background'): Promise<ProfileAssetResult> => { try { const asset=await window.nebula.profile.upload(kind); if(asset)setNotice(asset.animated?'GIF animado adicionado':'Imagem adicionada'); return asset; } catch(e) { setError(e instanceof Error ? e.message : 'Não foi possível adicionar a imagem.'); return null; } };
   const saveSettings = async (next: Settings) => { const previous=settings;setSettings(next); try { await window.nebula.settings.save(next); } catch (e) { setSettings(previous); setError(e instanceof Error ? e.message : 'Falha ao salvar preferências.'); } };
-  const choose = (id: string) => { if(id==='communities')setCommunityTarget(null);if(id==='spaces')setSpaceTarget(null);setPage(id as Page);setSelected(null); };
+  const choose = (id: Page) => {setSocialQuery('');setConversationTarget(undefined); if(id==='communities')setCommunityTarget(null);if(id==='spaces')setSpaceTarget(null);setPage(id);setSelected(null); };
   const currentTitle = nav.find(n => n.id === page)?.label ?? ({ profile: 'Perfil', settings: 'Configurações' } as Record<string,string>)[page];
 
   return <div data-theme={settings.accent.toUpperCase()} className={`shell ${settings.compactLibrary ? 'compact-library' : ''}`} style={{ '--accent': settings.accent } as React.CSSProperties}>
-    <VoicePanel/><aside className="sidebar">
+    <VoicePanel/><FederatedCall/><aside className="sidebar">
       <div className="brand"><div className="brand-mark"><img src="./brand/nebula.png" alt=""/></div><div className="brand-name">NEBULA<span>LAUNCHER</span></div></div>
-      <button className="search-box" onClick={() => document.getElementById('global-search')?.focus()}><Search size={16}/><input id="global-search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Enter' && choose('library')} placeholder="Buscar jogos"/><kbd>Ctrl K</kbd></button>
-      <div className="nav-caption">Menu</div><nav className="primary-nav">{nav.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => choose(item.id)} className={`nav-item ${page === item.id ? 'active' : ''}`}><Icon size={17}/><span>{item.label}</span></button>; })}</nav>
-      <div className="sidebar-divider"/><div className="section-label"><span>Atalhos recentes</span><button className="icon-button small" onClick={() => setPage('library')} aria-label="Ver biblioteca"><MoreHorizontal size={16}/></button></div>
-      <div className="quick-list">{recent.slice(0,3).map(g => <button className="quick-game" key={g.id} onClick={() => launch(g)}><div className="tiny-art" style={{ '--art': artColor(g.title) } as React.CSSProperties}>{g.icon?<img src={g.icon} alt=""/>:g.title.slice(0,1)}</div><span>{g.title}</span><Play size={12}/></button>)}{recent.length === 0 && <div className="quick-empty">Seus últimos jogos aparecem aqui.</div>}</div>
-      <div className="sidebar-bottom"><button className={`nav-item ${page === 'settings' ? 'active' : ''}`} onClick={() => choose('settings')}><SettingsIcon size={17}/><span>Configurações</span></button><button className="user-card" onClick={() => choose('profile')}><div className="avatar">{profile.avatarUrl?<img src={profile.avatarUrl} alt=""/>:profile.displayName.slice(0,1)}</div><div className="user-info"><strong>{profile.displayName}</strong><span><i className={`online-dot ${profile.status}`}/> {statusLabel[profile.status]}</span></div><MoreHorizontal size={17}/></button></div>
+      <nav className="primary-nav" aria-label="Navegação principal">{nav.map(item=>{
+        const Icon=item.icon;const active=item.id==='friends'?socialPages.includes(page):item.id===page||(item.id==='achievements'&&page==='platforms');
+        return <button key={item.id} onClick={()=>choose(item.id)} className={`nav-item ${active?'active':''}`} aria-current={active?'page':undefined}><Icon size={19}/><span>{item.label}</span></button>;
+      })}</nav>
+      <div className="sidebar-bottom"><button className="sidebar-account" onClick={()=>choose('profile')}><span className={`online-dot ${profile.status}`}/> {statusLabel[profile.status]} <ChevronRight size={15}/></button></div>
     </aside>
+    <Nubi section={page} dock={false}/>
     <main className="main-area">
-      <header className="titlebar"><Nubi section={page}/><div className="breadcrumbs"><span>Nebula</span><ChevronRight size={13}/><strong>{selected ? selected.title : currentTitle}</strong></div><div className="window-actions"><button className="icon-button notification" title="Notificações" onClick={() => choose('messages')}><Bell size={16}/></button><span className="titlebar-sep"/><button className="window-btn" onClick={() => window.nebula.window.minimize()} aria-label="Minimizar"><Minus size={15}/></button><button className="window-btn" onClick={() => window.nebula.window.toggleMaximize()} aria-label="Maximizar"><Maximize2 size={13}/></button><button className="window-btn close" onClick={() => window.nebula.window.close()} aria-label="Fechar"><X size={15}/></button></div></header>
+      <LauncherHeader profile={profile} games={games} progress={dashboard.progress} navigate={choose}
+        openGame={g=>{setPage('library');setSelected(g);}}
+        findUser={name=>{setSocialQuery(name);setPage('friends');setSelected(null);}}
+        openServer={id=>{setCommunityTarget(id);setPage('communities');setSelected(null);}}/>
       <div className="content-scroll">
-        {socialMode==='local'&&['friends','messages','communities','spaces','achievements'].includes(page)&&<div className="error-banner"><Shield size={16}/><span>Modo local. Para conectar jogadores de outros computadores, configure a API HTTPS compartilhada.</span></div>}
+        {socialMode==='local'&&['friends','messages','communities','spaces','achievements'].includes(page)&&<div className="error-banner"><Shield size={16}/><span>Modo local. Use Rede entre computadores em Amigos para configurar convites entre launchers.</span></div>}
         {socialMode==='unavailable'&&['friends','messages','communities','spaces'].includes(page)&&<div className="error-banner"><Shield size={16}/><span>Serviço social indisponível. Reinicie o launcher e confira se a porta 4317 está livre.</span></div>}
         {error && <div className="error-banner"><Shield size={16}/><span>{error}</span><button onClick={() => setError('')} aria-label="Fechar aviso"><X size={15}/></button></div>}
-        {loading ? <div className="loading-state"><LoaderCircle className="spin" size={25}/><span>Preparando seu universo…</span></div> : selected ? <GameDetail game={selected} onCover={async()=>{try{
+        {socialPages.includes(page)&&<nav className="social-hub-nav" aria-label="Seções sociais">{([['friends','Amigos'],['messages','Mensagens'],['communities','Comunidades'],['spaces','Nebula Spaces']] as const).map(([id,label])=><button key={id} className={page===id?'active':''} onClick={()=>choose(id)}>{label}</button>)}</nav>}
+        {page==='library'&&!selected&&<div className="library-platform-link"><button onClick={()=>choose('platforms')}>Integrações Steam e Epic <ChevronRight size={15}/></button></div>}
+        <PageTransition screenKey={loading?'loading':selected?`game-${selected.id}`:page}>{loading ? <div className="loading-state"><LoaderCircle className="spin" size={25}/><span>Preparando seu universo…</span></div> : selected ? <GameDetail game={selected} onCover={async()=>{try{
           const updated=await window.nebula.games.cover(selected.id);
           setGames(updated);setSelected(updated.find(g=>g.id===selected.id)??null);
-        }catch(e){setError((e as Error).message);}}} onLaunch={() => launch(selected)} onBack={() => setSelected(null)} onUpdate={updateGame} onRemove={removeGame}/> : page === 'home' ? <HomePage games={games} favorites={favorites} recent={recent} profile={profile} onAdd={addGame} onLaunch={launch} onOpen={setSelected} onLibrary={() => setPage('library')}/> : page === 'library' ? <LibraryPage scanning={scanning} scan={scan} games={filtered} allGames={games} query={query} onQuery={setQuery} onAdd={addGame} onLaunch={launch} onOpen={setSelected} onUpdate={updateGame}/> : page === 'profile' ? <ProfileExperience onSpace={(id) => {setSpaceTarget(id);setPage('spaces');}} account={account} onOpen={setSelected} profile={profile} games={games} onSave={saveProfile} onUpload={uploadProfileMedia}/> : page === 'monitor'?<MonitorExperience/> : page === 'settings' ? <SettingsPage settings={settings} onSave={saveSettings}/> : page === 'friends' || page === 'messages' ? <SocialExperience page={page} onNotice={setNotice}/> : page === 'communities' ? <CommunitiesExperience initialServerId={communityTarget} onSocial={() => setPage('friends')} onNotice={setNotice}/> : page === 'spaces' ? <SpacesExperience initialSpaceId={spaceTarget} games={games} onSocial={() => setPage('friends')} onCommunities={(id) => {setCommunityTarget(id??null);setPage('communities');}} onNotice={setNotice}/> : page === 'achievements' ? <ProgressionExperience games={games} onSocial={() => setPage('friends')} onNotice={setNotice}/> : <ComingSoon page={page} title={currentTitle}/ >}
-        <footer className="page-footer"><span><i className="footer-status"/> Nebula está pronto</span><span>SEUS JOGOS. SUA COMUNIDADE. SEU UNIVERSO.</span></footer>
+        }catch(e){setError((e as Error).message);}}} onLaunch={() => launch(selected)} onBack={() => setSelected(null)} onUpdate={updateGame} onRemove={removeGame}/> : page === 'home' ? <Dashboard games={games} profile={profile} data={dashboard} navigate={choose} addGame={addGame} launch={launch} openGame={setSelected}/> : page === 'library' ? <LibraryPage scanning={scanning} scan={scan} games={filtered} allGames={games} query={query} onQuery={setQuery} onAdd={addGame} onLaunch={launch} onOpen={setSelected} onUpdate={updateGame}/> : page === 'profile' ? <ProfileExperience onSpace={(id) => {setSpaceTarget(id);setPage('spaces');}} account={account} onOpen={setSelected} profile={profile} games={games} onSave={saveProfile} onUpload={uploadProfileMedia}/> : page === 'monitor'||page==='captures'?<MonitorExperience key={page} initialTab={page==='captures'?'captures':'monitor'}/> : (page==='themes'||page==='streaming') ? <LauncherUtilities page={page} settings={settings} save={saveSettings} navigate={choose}/> : page === 'settings' ? <SettingsPage settings={settings} onSave={saveSettings}/> : page === 'friends' || page === 'messages' ? <SocialExperience key={page+socialQuery} page={page} initialQuery={socialQuery} initialConversation={conversationTarget} onOpenConversation={id=>{setConversationTarget(id);setPage('messages');}} onNotice={setNotice}/> : page === 'communities' ? <CommunitiesExperience initialServerId={communityTarget} onSocial={() => setPage('friends')} onNotice={setNotice}/> : page === 'spaces' ? <SpacesExperience initialSpaceId={spaceTarget} games={games} onSocial={() => setPage('friends')} onCommunities={(id) => {setCommunityTarget(id??null);setPage('communities');}} onNotice={setNotice}/> : page === 'achievements'||page==='platforms' ? <ProgressionExperience key={page} initialTab={page==='platforms'?'platforms':'achievements'} games={games} onSocial={() => setPage('friends')} onNotice={setNotice}/> : <ComingSoon page={page} title={currentTitle}/ >}
+        </PageTransition><footer className="page-footer"><span><i className="footer-status"/> Nebula está pronto</span><span>SEUS JOGOS. SUA COMUNIDADE. SEU UNIVERSO.</span></footer>
       </div>
     </main>
     {settings.notifications && notice && <div className="toast"><Check size={16}/>{notice}</div>}

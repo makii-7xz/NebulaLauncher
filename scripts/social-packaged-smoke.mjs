@@ -16,7 +16,7 @@ try{
     await copyFile(path.join(source,'social-session.bin'),path.join(target,'social-session.bin'));
     await copyFile(path.resolve('data/social.sqlite'),path.join(target,'social.sqlite'));
   }
-  app=await _electron.launch({executablePath:path.resolve('release/win-unpacked/Nebula Launcher.exe'),args:['--nebula-instance='+instance],timeout:45000});
+  app=await _electron.launch({executablePath:path.resolve(process.env.NEBULA_PACKAGED_EXE||'release/win-unpacked/Nebula Launcher.exe'),args:['--nebula-instance='+instance],timeout:45000});
   const page=await app.firstWindow();await page.locator('.sidebar').waitFor({timeout:45000});
   const status=await page.evaluate(()=>window.nebula.social.status());
   assert.equal(status.mode,'local','O serviço local deve iniciar.');

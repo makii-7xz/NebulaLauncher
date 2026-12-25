@@ -12,8 +12,8 @@ const req=<T,>(method:string,path:string,body?:unknown)=>window.nebula.social.re
 const date=(s:string)=>new Date(s).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
 const errorText=(e:unknown)=>e instanceof Error?e.message:'Não foi possível concluir a operação.';
 
-export default function ProgressionExperience({onSocial,onNotice,games}:{onSocial:()=>void;onNotice:(s:string)=>void;games:Game[]}){
- const [tab,setTab]=useState<Tab>('overview'),[data,setData]=useState<ProgressionView|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[signedIn,setSignedIn]=useState(false);
+export default function ProgressionExperience({onSocial,onNotice,games,initialTab='overview'}:{onSocial:()=>void;onNotice:(s:string)=>void;games:Game[];initialTab?:Tab}){
+ const [tab,setTab]=useState<Tab>(initialTab),[data,setData]=useState<ProgressionView|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true),[signedIn,setSignedIn]=useState(false);
  const [search,setSearch]=useState(''),[filter,setFilter]=useState('all'),[rarityFilter,setRarityFilter]=useState('all'),[detail,setDetail]=useState<string|null>(null);
  const [metric,setMetric]=useState('xp'),[scope,setScope]=useState('global'),[season,setSeason]=useState(''),[period,setPeriod]=useState('all'),[ranking,setRanking]=useState<RankingPage|null>(null);
  const [platform,setPlatform]=useState<PlatformStatus|null>(null),[steamId,setSteamId]=useState(''),[steam,setSteam]=useState<SteamPublicView|null>(null);

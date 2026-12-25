@@ -3,3 +3,18 @@
 .presence-message{max-width:170px;background:#171320;border:1px solid #30283d;color:#d9d2e4;border-radius:7px;padding:7px 9px;font-size:10px;outline:0}
 .notification-feed{display:flex;flex-direction:column;gap:4px;margin:-8px 0 15px;padding:10px 12px;border:1px solid #292235;border-radius:10px;background:#15111c}.notification-feed>div{display:flex;align-items:center;justify-content:space-between;margin-bottom:3px}.notification-feed strong{font-size:10px;color:#cfc4e0}.notification-feed button{border:0;background:transparent;color:#9d8ab7;font-size:9px;cursor:pointer}.notification-feed>button{display:flex;align-items:center;gap:7px;text-align:left;padding:6px;color:#ded7e8;border-radius:6px}.notification-feed>button:hover{background:#221a2c}.notification-feed>button.read{opacity:.5}.notification-feed i{width:6px;height:6px;border-radius:50%;background:#ad75ff}.notification-feed time{margin-left:auto;color:#81788d;font-size:9px}
 .discord-login{width:min(460px,100%);margin:0 0 16px;padding:16px 18px;display:flex;align-items:center;gap:14px;text-align:left;border:1px solid #65509a;border-radius:12px;background:linear-gradient(120deg,#2e2143,#191521);color:#f5f3fa;cursor:pointer;transition:border-color .18s,transform .18s,background .18s}.discord-login:hover:not(:disabled){border-color:#a78bfa;transform:translateY(-1px);background:linear-gradient(120deg,#3b2858,#1b1725)}.discord-login:disabled{opacity:.7;cursor:wait}.discord-login>span:nth-child(2){display:grid;gap:4px}.discord-login strong{font-size:13px}.discord-login small{font-size:10px;color:#aaa1bb}.discord-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:#5865f2;color:white;font-size:24px}.test-account-divider{width:min(460px,100%);display:flex;align-items:center;gap:12px;margin:12px 0;color:#80788d;font-size:9px;font-weight:800;letter-spacing:1.1px}.test-account-divider:before,.test-account-divider:after{content:"";height:1px;flex:1;background:#292235}
+
+.federation-panel{display:grid;justify-items:start;gap:10px;margin:0 0 18px}
+.federation-panel section{width:min(700px,100%);padding:16px;display:grid;gap:10px}
+.federation-panel h3,.federation-panel p{margin:0}
+.federation-panel p{font-size:12px;color:#aaa1b8;line-height:1.5}
+.federation-panel form{display:flex;gap:8px}
+.federation-panel input{min-width:0;flex:1;background:#111019;border:1px solid #382b4c;border-radius:8px;padding:9px;color:white}
+.federation-panel section button{background:#392457;border:1px solid #684699;color:#f4eaff;border-radius:8px;padding:9px 12px;cursor:pointer}
+.federation-panel section>button{justify-self:start}
+
+.federated-call{position:fixed;right:20px;bottom:20px;z-index:3001;display:flex;align-items:center;gap:9px;flex-wrap:wrap;max-width:min(480px,90vw);padding:14px;background:#1b1527;border:1px solid #624795;border-radius:12px;color:#f4efff;box-shadow:0 12px 35px #0008}
+.federated-call video{display:block;width:100%;max-height:260px;object-fit:contain}
+.federated-call video[hidden]{display:none}
+.federated-call button{display:flex;align-items:center;gap:5px;background:#34244b;border:1px solid #63468e;color:white;border-radius:7px;padding:8px;cursor:pointer}
+.federated-call small,.federated-call p{color:#bdb0cf;font-size:12px}

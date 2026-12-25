@@ -22,7 +22,7 @@ export type RuntimePrefs={refreshMs:number;overlayHotkey:string;overlayMode:'min
 export type SocialUser = { id: string; username: string; displayName: string; presence?: string; game?: string | null; activeSince?: string | null; lastActivity?: string | null; message?: string };
 export type SocialMessage = { id: string; conversationId: string; senderId: string; username: string; displayName: string; body: string; replyTo: string | null; attachment: { name: string; mime: string; size: number; key: string } | null; editedAt: string | null; deleted: number; pinned: number; createdAt: string };
 export type SocialEvent = { event: string; data: unknown };
-export type SocialStatus = { connected: boolean; user: SocialUser | null; tokenReady: boolean; mode?:'online'|'local'|'development'|'unavailable' };
+export type SocialStatus = { connected: boolean; user: SocialUser | null; tokenReady: boolean; voiceAvailable?:boolean; mode?:'online'|'local'|'development'|'unavailable' };
 export type SocialConversation = { id: string; kind: 'direct'|'group'; name: string | null; createdAt: string; lastMessage?: string; lastAt?: string; members: SocialUser[] };
 export type UpdateStatus = {state:'checking'|'available'|'not-available'|'downloading'|'downloaded'|'deferred'|'installing'|'error'|'unconfigured';version?:string;percent?:number;message?:string};
 export type ServerPermission = 'connectVoice'|'speakVoice'|'shareScreen'|'disconnectVoice'|'manageServer'|'manageChannels'|'manageCategories'|'manageRoles'|'manageInvites'|'manageMembers'|'kickMembers'|'banMembers'|'unbanMembers'|'muteMembers'|'deleteMessages'|'pinMessages'|'sendMessages'|'attachFiles'|'createThreads'|'mentionRoles'|'mentionEveryone'|'viewChannels';
@@ -38,11 +38,12 @@ export interface NebulaApi {
   profile: { get(): Promise<ProfileDocument>; save(value: ProfileDocument): Promise<ProfileDocument>; upload(kind: 'avatar' | 'banner' | 'widget' | 'profile-background'): Promise<ProfileAssetResult>; saveProcessedWidget(dataUrl:string):Promise<ProfileAssetResult>; removeMedia(kind: 'avatar' | 'banner'): Promise<ProfileDocument> };
   settings: { get(): Promise<Settings>; save(value: Settings): Promise<Settings> };
   monitor:{snapshot():Promise<MonitorSnapshot>};
-  runtime:{get():Promise<RuntimePrefs>;save(value:RuntimePrefs):Promise<RuntimePrefs>};
+  runtime:{get():Promise<RuntimePrefs>;save(value:RuntimePrefs):Promise<RuntimePrefs>;openOverlay():void};
   capture:{list():Promise<CaptureItem[]>;saveImage(dataUrl:string):Promise<CaptureItem>;rename(id:string,title:string):Promise<CaptureItem>;favorite(id:string,value:boolean):Promise<void>;delete(id:string):Promise<void>;open(id:string):Promise<void>;copyImage(id:string):Promise<void>;folder():Promise<void>;beginRecord():Promise<string>;appendRecord(id:string,data:string):Promise<void>;finishRecord(id:string,commit:boolean):Promise<CaptureItem|null>};
   overlay:{close():void;passthrough(value:boolean):void;openSpotify():void};
   voice: {request<T>(data:{id:string;op:string;[key:string]:unknown}):Promise<T>};
   social: {
+    federatedActivity(active:boolean):void;
     status(): Promise<SocialStatus>; accounts(): Promise<SocialUser[]>; login(userId: string): Promise<SocialStatus>; loginDiscord(): Promise<SocialStatus>; cancelDiscord():Promise<void>; logout(): Promise<void>;
     request<T=unknown>(method: string, route: string, body?: unknown): Promise<T>;
     upload(conversationId: string, replyTo?: string | null): Promise<SocialMessage | null>; download(conversationId:string,key:string):Promise<void>;

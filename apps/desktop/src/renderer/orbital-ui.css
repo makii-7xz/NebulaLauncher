@@ -1,0 +1,89 @@
+/* Launcher chrome uses the selected theme; the default is neon violet on black. */
+.shell {
+  --base:#09080f; --rail:#100d19; --panel:#181321; --ink:#f6f3ff;
+  --soft:#c0b7cf; --action:#933bfa; --active:#30184b;
+  --highlight:#d2a7ff; --line:#332440; --on:#fff;
+  font-family:"Segoe UI Variable","Segoe UI",sans-serif;
+  font-size:14px; font-weight:500; color:var(--ink);
+}
+.shell .sidebar {width:228px;background:var(--rail);border-right:1px solid var(--line);padding:0 13px 14px}
+.shell .brand {height:62px;gap:11px}
+.shell .brand-mark {width:34px;height:34px;border-radius:9px}
+.shell .brand-name {font:800 13px "Segoe UI",sans-serif;letter-spacing:1.5px}
+.shell .brand-name span {font-size:9px;font-weight:700;color:var(--soft);letter-spacing:2px}
+.shell .nav-item {height:40px;font-size:14px;font-weight:600;gap:12px;color:var(--soft)}
+.shell .nav-item svg {color:var(--soft);stroke-width:2}
+.shell .nav-item.active {color:var(--ink);background:var(--active);box-shadow:inset 3px 0 var(--highlight)}
+.shell .nav-item.active svg,.shell .nav-item:hover svg {color:var(--highlight)}
+.shell .nav-caption,.shell .section-label {font-size:10px;font-weight:700;letter-spacing:1px;color:var(--soft)}
+.shell .search-box {margin-top:15px;margin-bottom:22px;height:40px}
+.shell .search-box input,.shell .breadcrumbs,.shell .quick-game,.shell .user-info strong {font-size:13px;font-weight:600}
+.shell .user-info span,.shell .quick-empty {font-size:12px}
+.shell .titlebar {height:46px;background:var(--rail);border-bottom:1px solid var(--line)}
+.shell .breadcrumbs strong {font-weight:700}
+.shell .content-scroll {background:var(--base)}
+.shell .welcome-row h1,.shell .page-heading h1,.shell .detail-info h1,
+.shell .section-heading h3,.shell .panel-heading h3,.shell .feature-copy h2 {
+  font-family:"Segoe UI Variable","Segoe UI",sans-serif;font-weight:700;letter-spacing:-.035em
+}
+.shell .welcome-row h1,.shell .page-heading h1 {font-size:clamp(30px,2.4vw,42px)}
+.shell .welcome-row p,.shell .page-heading p {font-size:15px;color:var(--soft)}
+.shell .section-heading h3,.shell .panel-heading h3 {font-size:19px}
+.shell .feature-copy h2 {font-size:clamp(32px,3vw,48px)}
+.shell .feature-copy p,.shell .feature-kicker {font-size:14px;font-weight:600}
+.shell .feature-hero {border:1px solid var(--line);border-radius:10px}
+.shell .primary-button,.shell .secondary-button,.shell .community-primary {
+  font-size:14px;font-weight:700;min-height:40px;border-radius:7px
+}
+.shell .game-card {border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.shell .game-card-title {font-size:15px;font-weight:700}
+.shell .game-card-info span,.shell .section-link {font-size:13px;font-weight:600}
+.shell .game-card-info {padding:13px 14px}
+.shell .home-sections {gap:25px}
+.shell .settings-group h2,.shell .social-head h1,.shell .community-page h1 {font-weight:700}
+.shell :is(input,textarea,select) {font-weight:500}
+.shell :is(button,input,textarea,select):focus-visible {outline:2px solid var(--highlight);outline-offset:2px}
+.shell :is(.nav-item,.game-card,.primary-button,.secondary-button,.quick-game,.user-card) {
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease,filter .16s ease
+}
+.shell .screen-transition {animation:screen-in .2s ease-out both}
+.shell .screen-transition.is-leaving {animation:screen-out .11s ease-in both;pointer-events:none}
+@keyframes screen-in {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes screen-out {from{opacity:1}to{opacity:0}}
+
+/* The assistant has a permanent, discoverable place in the navigation rail. */
+.shell .nubi-anchor {margin:0;display:flex;align-items:center;position:relative;gap:3px;
+  border:1px solid var(--line);border-radius:9px;background:var(--panel);min-height:57px;padding:3px}
+.shell .nubi-trigger {flex:1;min-width:0;gap:5px;padding:0;background:transparent;text-align:left}
+.shell .nubi-trigger .nubi-face {width:46px;height:46px}
+.shell .nubi-trigger span {display:grid;gap:1px}
+.shell .nubi-trigger strong {font-size:15px;font-weight:750;color:var(--ink)}
+.shell .nubi-trigger small {font-size:11px;font-weight:600;color:var(--soft);white-space:nowrap}
+.shell .nubi-options {border:0;background:transparent;color:var(--soft);padding:5px;border-radius:5px}
+.shell .nubi-options:hover,.shell .nubi-trigger:hover {color:var(--highlight)}
+.shell .nubi-menu,.shell .nubi-tip {top:60px;z-index:110;background:var(--panel);border-color:var(--line);color:var(--ink)}
+.shell .nubi-panel {left:clamp(238px,24vw,275px);top:62px;width:min(460px,calc(100vw - 255px));
+  height:min(640px,calc(100vh - 78px));background:var(--panel);border-color:var(--line);
+  border-radius:12px;animation:nubi-panel-in .18s ease-out both;font-size:14px}
+.shell .nubi-panel.is-closing {animation:nubi-panel-out .12s ease-in both;pointer-events:none}
+.shell .nubi-panel header {background:var(--rail);border-color:var(--line);padding:10px}
+.shell .nubi-panel header strong {font-size:18px;font-weight:700}
+.shell .nubi-panel button,.shell .nubi-menu button {font-weight:600}
+.shell .nubi-welcome,.shell .nubi-message,.shell .nubi-results article {border-color:var(--line)}
+.shell .nubi-compose,.shell .nubi-config label {border-color:var(--line)}
+.shell .nubi-key-form {display:grid;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.shell .nubi-key-form label {border:0;padding:0;font-weight:600}
+.shell .nubi-key-form>div {display:flex;gap:6px}
+.shell .nubi-key-form small {color:var(--soft);line-height:1.5}
+@keyframes nubi-panel-in {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes nubi-panel-out {from{opacity:1}to{opacity:0;transform:translateY(4px)}}
+@media(max-width:1150px) {
+  .shell .sidebar {width:196px}
+  .shell .nubi-panel {left:208px;width:min(440px,calc(100vw - 225px))}
+}
+@media(prefers-reduced-motion:reduce) {
+  .shell .screen-transition,.shell .screen-transition.is-leaving,.shell .nubi-panel,.shell .nubi-panel.is-closing {
+    animation:none!important;opacity:1!important;transform:none!important
+  }
+  .shell :is(.nav-item,.game-card,.primary-button,.secondary-button,.quick-game,.user-card) {transition:none!important}
+}

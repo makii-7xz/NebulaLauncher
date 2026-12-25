@@ -7,7 +7,7 @@ import path from 'node:path';
 
 if (process.platform !== 'win32' || !process.env.APPDATA) throw new Error('Teste disponível no Windows.');
 const instance = `qa-${randomBytes(8).toString('hex')}`;
-const executablePath = path.resolve('release/win-unpacked/Nebula Launcher.exe');
+const executablePath = path.resolve(process.env.NEBULA_PACKAGED_EXE || 'release/win-unpacked/Nebula Launcher.exe');
 const data = path.join(process.env.APPDATA, `Nebula Launcher ${instance}`);
 let app;
 try {

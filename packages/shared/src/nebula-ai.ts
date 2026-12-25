@@ -6,6 +6,7 @@ export type AIMessage = {id:string; conversationId:string; role:'user'|'assistan
 export type AIIntegration = {state:'unconfigured'|'configured'; provider:'Gemini'|null; model:string|null};
 export type KnowledgeEntry = {id:string; title:string; section:string; text:string};
 export interface NebulaAIApi {
+  configurePersonalKey(key:string|null):Promise<AIIntegration>;
   preferences():Promise<NubiPreferences>; savePreferences(value:NubiPreferences):Promise<NubiPreferences>;
   integration():Promise<AIIntegration>;
   conversations(offset?:number):Promise<AIConversation[]>;

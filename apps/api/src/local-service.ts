@@ -11,6 +11,7 @@ async function start(){try {
     authKey: '', production: true, localOnly: true, databasePath: path.join(data, 'social.sqlite'),
     attachmentDir: path.join(data, 'social-attachments'),
     wasmPath: process.argv[4],
+    federationKey:process.env.NEBULA_FEDERATION_KEY?Buffer.from(process.env.NEBULA_FEDERATION_KEY,'base64'):undefined,
     discordClientId: clientId, discordRedirectUri: 'http://127.0.0.1:4317/api/auth/discord/callback',
   });
   await server.listen(4317, '127.0.0.1');

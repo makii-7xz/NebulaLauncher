@@ -1,19 +1,22 @@
 import { artwork, steamPath, discover, type Installation } from './discovery';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, desktopCapturer, globalShortcut, Menu, nativeImage, net, protocol, screen, shell, utilityProcess } from 'electron';
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, desktopCapturer, globalShortcut, Menu, nativeImage, net, protocol, screen, shell, utilityProcess, safeStorage } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import initSqlJs, { type Database as SqlDatabase } from 'sql.js';
 import { execFile, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {randomBytes} from 'node:crypto';
 import path from 'node:path';
 import type { Game, Profile, RuntimePrefs, Settings } from '../../../../packages/shared/src/index';
 import { ProfileService } from './profile-service';
 import { AIConversationService } from './ai-conversation-service';
+import { PersonalAIProvider } from './personal-ai-provider';
 import { SocialService, setLocalServiceAvailable } from './social-service';
 import { MonitorService } from './monitor-service';
 import { CaptureService } from './capture-service';
 import { updateMustWait } from './update-policy';
 import { verifyDownloadedUpdate } from './update-verification';
+import {sendWindowEvent} from './window-events';
 import { openDatabaseFile, writeDatabaseFile, migrateDatabase } from '../../../../packages/shared/src/database-file';
 
 protocol.registerSchemesAsPrivileged([{scheme:'nebula-media',privileges:{standard:true,secure:true}}]);
@@ -27,6 +30,7 @@ let db: SqlDatabase;
 let databasePath = '';
 let profileService: ProfileService;
 let aiService: AIConversationService;
+let personalAI: PersonalAIProvider;
 let socialService: SocialService;
 let currentGame: string | null = null;
 let currentGameSince=0;
@@ -36,13 +40,22 @@ let captureService:CaptureService;
 declare const __NEBULA_API_URL__:string;
 declare const __NEBULA_LOCAL_DISCORD_ID__:string;
 let localSocial:Electron.UtilityProcess|undefined;
+function federationVault(){
+  if(!safeStorage.isEncryptionAvailable())return undefined;
+  const file=path.join(app.getPath('userData'),'federation-vault.bin');
+  try{
+    if(existsSync(file))return safeStorage.decryptString(readFileSync(file));
+    const key=randomBytes(32).toString('base64');
+    writeFileSync(file,safeStorage.encryptString(key),{flag:'wx',mode:0o600});return key;
+  }catch{return undefined;}
+}
 async function startLocalSocial(){
   if(!app.isPackaged||__NEBULA_API_URL__)return;
   setLocalServiceAvailable(false);
   try{
     const child=localSocial=utilityProcess.fork(path.join(here,'../services/local-service.cjs'),[
       app.getPath('userData'),__NEBULA_LOCAL_DISCORD_ID__,path.join(process.resourcesPath,'app.asar.unpacked/node_modules/sql.js/dist/sql-wasm.wasm')
-    ],{serviceName:'Nebula Social Local',stdio:'pipe'});
+    ],{serviceName:'Nebula Social Local',stdio:'pipe',env:{...process.env,NEBULA_FEDERATION_KEY:federationVault()??''}});
     child.stdout?.resume();child.stderr?.resume();
     await new Promise<void>((resolve,reject)=>{
       const timeout=setTimeout(()=>reject(Error('Tempo esgotado ao iniciar o serviço social local.')),20000);
@@ -59,6 +72,7 @@ let idleSince=0;
 let installing=false;
 let updateCheck:Promise<void>|undefined;
 const activeVoice=new Set<string>();
+let federatedCallActive=false;
 const appIcon=()=>app.isPackaged?path.join(here,'../renderer/brand/nebula.png'):path.join(process.cwd(),'apps/desktop/public/brand/nebula.png');
 function logFailure(code:string,error:unknown){
   const kind=error instanceof Error?error.name:'UnknownError';
@@ -98,13 +112,14 @@ async function initializeDatabase() {
   persistDatabase();
   profileService = new ProfileService(db, persistDatabase, path.join(app.getPath('userData'), 'profile-media'));
   profileService.initialize();
-  aiService=new AIConversationService(db,persistDatabase,{
+  personalAI=new PersonalAIProvider(app.getPath('userData'));
+  aiService=new AIConversationService(db,persistDatabase,personalAI.transport({
     status:()=>socialService.request('GET','/api/ai/status'),
     respond:async({messages,section,signal})=>{
       const result=await socialService.request<{content:string}>('POST','/api/ai/respond',{messages,section,consent:true},signal);
       return result.content;
     }
-  });
+  }));
   aiService.initialize();
   persistDatabase();
 }
@@ -184,6 +199,7 @@ function trackSteam(id:number,appId:string,title:string){
   poll();
 }
 function registerIpc() {
+  ipcMain.on('federation:activity',(event,active)=>{if(event.sender===win?.webContents&&event.senderFrame===win.webContents.mainFrame&&typeof active==='boolean')federatedCallActive=active;});
   ipcMain.on('updates:check',event=>{if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame)return;void checkUpdates(true);});
   ipcMain.on('updates:install',event=>{
     if(event.sender!==win?.webContents||event.senderFrame!==win.webContents.mainFrame||!updateDownloaded)return;
@@ -196,7 +212,8 @@ function registerIpc() {
     switch(operation){
       case 'preferences':return aiService.preferences(owner);
       case 'savePreferences':return aiService.savePreferences(owner,args[0]);
-      case 'integration':return aiService.integration();
+      case 'integration':return aiService.integration(owner);
+      case 'configurePersonalKey':personalAI.configure(owner,args[0]);return aiService.integration(owner);
       case 'conversations':return aiService.conversations(owner,args[0]);
       case 'create':return aiService.create(owner);
       case 'rename':return aiService.rename(owner,args[0],args[1]);
@@ -209,6 +226,7 @@ function registerIpc() {
     }
   });
   ipcMain.handle('monitor:snapshot',async(event)=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');return monitorService.snapshot();});
+  ipcMain.on('runtime:open-overlay',event=>{if(event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame&&!overlayWin)toggleOverlay();});
   ipcMain.handle('runtime:get',event=>{if(!validCaptureSender(event.sender))throw Error('Origem inválida.');
     const rows=prepare('SELECT key,value FROM runtime_settings').all();const values=Object.fromEntries(rows.map(r=>[String(r.key),String(r.value)]));
     return {refreshMs:Math.max(1000,Math.min(10000,Number(values.refreshMs)||runtimeDefaults.refreshMs)),overlayHotkey:values.overlayHotkey||runtimeDefaults.overlayHotkey,overlayMode:values.overlayMode||runtimeDefaults.overlayMode,overlayOpacity:Math.max(35,Math.min(100,Number(values.overlayOpacity)||runtimeDefaults.overlayOpacity)),overlayPosition:['top-left','top-right','bottom-left','bottom-right'].includes(values.overlayPosition||'')?(values.overlayPosition as RuntimePrefs['overlayPosition']):runtimeDefaults.overlayPosition,cpuAlert:Math.max(50,Math.min(100,Number(values.cpuAlert)||90)),memoryAlert:Math.max(50,Math.min(100,Number(values.memoryAlert)||90))};
@@ -348,16 +366,10 @@ function registerIpc() {
     prepare('UPDATE settings SET accent=?,compact_library=?,notifications=? WHERE id=1').run(s.accent,Number(s.compactLibrary),Number(s.notifications)); return s;
   });
 }
-function updateStatus(status:import('../../../../packages/shared/src/index').UpdateStatus){if(!win?.isDestroyed())win.webContents.send('updates:status',status);}
-function hasUpdatePublisher(){
-  try{
-    const config=readFileSync(path.join(process.resourcesPath,'app-update.yml'),'utf8');
-    return /^provider:\s*github\s*$/m.test(config)&&/^owner:\s*makii-7xz\s*$/m.test(config)&&/^repo:\s*NebulaLauncher\s*$/m.test(config);
-  }catch{return false;}
-}
+function updateStatus(status:import('../../../../packages/shared/src/index').UpdateStatus){sendWindowEvent(win,'updates:status',status);}
 function installUpdateWhenIdle(now=false){
   if(!updateDownloaded||installing)return;
-  const busy=updateMustWait({game:!!currentGame||tracking.size>0,recording:captureService.hasActiveRecording(),voice:activeVoice.size>0});
+  const busy=updateMustWait({game:!!currentGame||tracking.size>0,recording:captureService.hasActiveRecording(),voice:activeVoice.size>0||federatedCallActive});
   if(busy){
     idleSince=0;
     updateStatus({state:'deferred',version:downloadedVersion,message:'Atualização pronta. A instalação aguardará o fim do jogo, da gravação ou da chamada.'});
@@ -375,10 +387,6 @@ function installUpdateWhenIdle(now=false){
 }
 async function checkUpdates(manual=false){
   if(!app.isPackaged){if(manual)updateStatus({state:'unconfigured',message:'Atualizações automáticas ficam disponíveis na versão instalada.'});return;}
-  if(!hasUpdatePublisher()){
-    if(manual)updateStatus({state:'unconfigured',message:'O canal de atualizações desta instalação está ausente. Reinstale a versão oficial uma vez.'});
-    return;
-  }
   if(updateDownloaded){installUpdateWhenIdle();return;}
   if(updateCheck)return updateCheck;
   const now=Date.now();if(!manual&&now-lastUpdateCheck<4*60*60*1000)return;lastUpdateCheck=now;
@@ -386,6 +394,9 @@ async function checkUpdates(manual=false){
   try{await updateCheck;}finally{updateCheck=undefined;}
 }
 function configureUpdates(){
+  // Pin the official feed even if the generated app-update.yml is missing.
+  // The downloaded installer must still pass our signed-manifest verification.
+  if(app.isPackaged)autoUpdater.setFeedURL({provider:'github',owner:'makii-7xz',repo:'NebulaLauncher',releaseType:'release'});
   autoUpdater.autoDownload=true;autoUpdater.autoInstallOnAppQuit=false;autoUpdater.allowPrerelease=false;autoUpdater.disableWebInstaller=true;
   autoUpdater.on('checking-for-update',()=>updateStatus({state:'checking'}));
   autoUpdater.on('update-available',info=>updateStatus({state:'available',version:info.version}));
@@ -450,5 +461,5 @@ function createWindow() {
 }
 app.whenReady().then(async () => { await initializeDatabase(); monitorService=new MonitorService();captureService=new CaptureService(app.getPath('userData'),{all:(sql,...args)=>prepare(sql).all(...args),run:(sql,...args)=>prepare(sql).run(...args)},()=>currentGame);await captureService.initialize();await startLocalSocial();socialService=new SocialService(()=>win); serveMedia(); registerIpc(); createWindow();configureUpdates();const p=Object.fromEntries(prepare('SELECT key,value FROM runtime_settings').all().map(r=>[String(r.key),String(r.value)]));const key=p.overlayHotkey||runtimeDefaults.overlayHotkey;if(!globalShortcut.register(key,toggleOverlay))console.warn('Atalho global do overlay indisponível:',key); app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); }); }).catch(error=>{logFailure('startup',error);dialog.showErrorBox('Nebula Launcher','Nao foi possivel iniciar o aplicativo. Seus dados foram preservados. Consulte a documentacao de recuperacao.');app.quit();});
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('will-quit',()=>{if(installTimer)clearInterval(installTimer);globalShortcut.unregisterAll();localSocial?.kill();void captureService?.close();});
+app.on('will-quit',()=>{if(installTimer)clearInterval(installTimer);void socialService?.disconnect();globalShortcut.unregisterAll();localSocial?.kill();void captureService?.close();});
 ipcMain.on('window:minimize', () => win?.minimize()); ipcMain.on('window:maximize', () => win && (win.isMaximized() ? win.unmaximize() : win.maximize())); ipcMain.on('window:close', () => win?.close());

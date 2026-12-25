@@ -10,7 +10,7 @@ const data=path.join(process.env.APPDATA,'Nebula Launcher '+instance);
 let app;
 try{
   const start=async()=>{
-    app=await _electron.launch({executablePath:path.resolve('release/win-unpacked/Nebula Launcher.exe'),args:['--nebula-instance='+instance],timeout:30000});
+    app=await _electron.launch({executablePath:path.resolve(process.env.NEBULA_PACKAGED_EXE||'release/win-unpacked/Nebula Launcher.exe'),args:['--nebula-instance='+instance],timeout:30000});
     return app.firstWindow();
   };
   let page=await start();
@@ -25,7 +25,7 @@ try{
   await page.getByTitle('Histórico').click();
   await page.getByRole('button',{name:'Como adicionar jogo?'}).click();
   await page.getByText('Como adicionar jogo?',{exact:true}).waitFor();
-  const count=await page.locator('.nubi-trigger svg .nubi-eyes > g').count();
+  const count=await page.locator('.header-nubi svg .nubi-eyes > g').count();
   assert.equal(count,2);
   await page.getByTitle('Configurações').click();
   await page.getByText('Configurações do Nubi').waitFor();

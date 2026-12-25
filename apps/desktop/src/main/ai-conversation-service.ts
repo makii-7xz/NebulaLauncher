@@ -33,7 +33,7 @@ export class AIConversationService {
     const clean:NubiPreferences={enabled:p.enabled,visible:p.visible,animations:p.animations,reducedMotion:p.reducedMotion,tips:p.tips,useContext:p.useContext,opening:p.opening};
     this.db.run('INSERT INTO ai_preferences VALUES(?,?) ON CONFLICT(owner_id) DO UPDATE SET config_json=excluded.config_json',[owner,JSON.stringify(clean)]);this.persist();return clean;
   }
-  async integration(){try{return await this.provider.status();}catch{return unavailableAI.status();}}
+  async integration(owner?:string){try{return await this.provider.status(owner);}catch{return unavailableAI.status();}}
   conversations(owner:string,offset=0):AIConversation[]{
     return this.rows('SELECT id,title,created_at AS createdAt,updated_at AS updatedAt FROM ai_conversations WHERE owner_id=? ORDER BY updated_at DESC,id DESC LIMIT 50 OFFSET ?',owner,String(pageOffset(offset))) as AIConversation[];
   }
@@ -66,7 +66,7 @@ export class AIConversationService {
     if(typeof consent!=='boolean')throw Error('Consentimento inválido.');
     const pendingKey=owner+':'+key;
     if(this.pending.has(pendingKey))throw Error('Aguarde a resposta atual.');
-    const integration=await this.integration();
+    const integration=await this.integration(owner);
     const configured=integration.state==='configured';
     if(consent&&configured){
       const now=Date.now(),rate=this.requests.get(owner);
@@ -83,7 +83,7 @@ export class AIConversationService {
     try{
       const history=this.rows('SELECT role,content FROM ai_messages WHERE conversation_id=? ORDER BY rowid DESC LIMIT 12',key).reverse()
         .filter(r=>r.role==='user'||r.role==='assistant').map(r=>({role:r.role as 'user'|'assistant',content:String(r.content)}));
-      const content=await this.provider.respond({messages:history,section:this.preferences(owner).useContext?section:'',signal:controller.signal});
+      const content=await this.provider.respond({owner,messages:history,section:this.preferences(owner).useContext?section:'',signal:controller.signal});
       controller.signal.throwIfAborted();
       this.own(owner,key);
       const reply:AIMessage={id:randomUUID(),conversationId:key,role:'assistant',content,createdAt:new Date().toISOString()};

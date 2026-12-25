@@ -1,4 +1,4 @@
-import {createWorker, type types as M} from 'mediasoup';
+import type {types as M} from 'mediasoup';
 import {createHmac,randomUUID} from 'node:crypto';
 import type {Server, Socket} from 'socket.io';
 
@@ -31,6 +31,7 @@ export function registerVoice(io:Server,{q,valid,blocked,can,rank,audit}:Access)
  const rooms=new Map<string,Room>(),peers=new Map<string,Peer>();
  let worker:M.Worker|undefined,router:Promise<M.Router>|undefined;
  async function boot(){
+  const {createWorker}=await import('mediasoup');
   worker=await createWorker({logLevel:'error'});
   worker.on('died',()=>{router=undefined;for(const p of [...peers.values()])leave(p,'Servidor de mídia indisponível.');});
   return worker.createRouter({mediaCodecs:[
@@ -119,6 +120,7 @@ export function registerVoice(io:Server,{q,valid,blocked,can,rank,audit}:Access)
    try{
     if(Date.now()-epoch>1000){epoch=Date.now();count=0;}
     check(++count<=90&&data&&typeof data==='object'&&JSON.stringify(data).length<64000&&valid(socket.handshake.auth.token));
+    check(process.env.NLAUNCHER_DISABLE_VOICE!=='1','Sem infraestrutura de voz nesta hospedagem.');
     const {op,id,target,source}=data;
     check(typeof id==='string'&&/^[a-f0-9]{24}$/.test(id));
     const existing=peers.get(uid);
